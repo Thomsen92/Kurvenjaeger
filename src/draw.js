@@ -8,6 +8,7 @@ import { loopLat } from './world.js';
 import { sorted } from './physics.js';
 import { renderPreview } from './preview.js';
 import { renderPodium } from './podium.js';
+import { renderBoss } from './boss-view.js';
 
 /* ---------- Zeichnen ---------- */
 const camPool = [];
@@ -19,6 +20,7 @@ export function proj(x, y, z) { tv.set(x, y, z).project(S.camera); return [(tv.x
 
 export function draw(dt) {
   const now = performance.now();
+  if (!S.bossMode) renderBoss(dt, null);
   for (const c of S.cars) {
     const u = c.mesh.userData, g = c.mesh;
     g.position.set(c.x, c.y, c.z);
@@ -39,6 +41,7 @@ export function draw(dt) {
   for (const h of S.world.spinners) h.rotation.x += dt * 1.3;
   for (const j of S.world.jumps) { if (j.anim > 0) j.anim -= dt; const k = j.anim > 0 ? Math.sin(j.anim / 0.45 * Math.PI) : 0; j.mesh.userData.top.position.y = 3.6 + k * 2.2; j.mesh.userData.arrow.position.y = 5 + k * 3; j.mesh.userData.arrow.rotation.y += dt * 1.6; }
   for (const b of S.world.boxes) if (b.mesh.visible) { b.mesh.position.y = 11 + Math.sin(now / 280 + b.x) * 2.2; b.mesh.rotation.y = now / 700; b.mesh.rotation.x = now / 1100; }
+  for (const b of S.world.bossItems || []) { b.mesh.visible = !!S.bossMode; if (b.mesh.visible) { b.mesh.rotation.y += dt * 1.2; b.mesh.position.y = 12 + Math.sin(now / 260 + b.id) * 2; } }
   for (const station of S.world.nitroStations || []) station.mesh.rotation.y += dt * 0.3;
   for (const p of puffs) { if (p.life > 0) { p.life -= dt; const t = 1 - p.life / p.max; p.m.scale.setScalar(2.5 + t * 8); p.m.position.y += dt * p.rise; p.m.material.opacity = Math.max(0, 0.55 * (1 - t)); if (p.life <= 0) p.m.visible = false; } }
 
@@ -61,6 +64,7 @@ export function draw(dt) {
   } else if (!split) {
     S.camera.clearViewOffset();
     followCam(camState(0), S.player || S.cars[0], dt, S.VW / S.VH, sh);
+    renderBoss(dt, S.player || S.cars[0]);
     S.views = null;
     R.render(scene, S.camera);
   } else {
@@ -70,6 +74,7 @@ export function draw(dt) {
     S.humans.forEach((h, i) => {
       const v = rects[i], st = camState(i); st.camera.clearViewOffset();
       followCam(st, h, dt, v.w / v.h, sh);
+      renderBoss(dt, h);
       R.setViewport(v.x, v.y, v.w, v.h); R.setScissor(v.x, v.y, v.w, v.h);
       R.render(scene, st.camera);
     });

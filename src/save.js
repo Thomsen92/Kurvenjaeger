@@ -8,7 +8,7 @@ const KEY = 'kurvenjaeger-save-v2-p';
 const OLD_KEY = 'kurvenjaeger-save-v1';
 export const SLOTS = 4;
 
-const fresh = () => ({ v: 2, xp: 0, races: 0, wins: 0, podiums: 0, drifts: 0, jumps: 0, unlocked: {}, tracksDone: {}, chal: {} });
+const fresh = () => ({ v: 2, xp: 0, races: 0, wins: 0, podiums: 0, drifts: 0, jumps: 0, unlocked: {}, tracksDone: {}, chal: {}, bossProgress: {} });
 
 /* ----- Ränge: 6 Ränge mit je 3 Stufen (I bis III) ----- */
 export const RANKS = [
@@ -38,7 +38,15 @@ export function progressOf(xp) {
 export const COSMETICS = [
   { id: 'flag', name: 'Wimpel', note: 'Ein wehender Wimpel am Heck.' },
   { id: 'halo', name: 'Heiligenschein', note: 'Ein leuchtender Ring über dem Fahrer.' },
-  { id: 'crown', name: 'Goldkrone', note: 'Die Krone der Meister.' }
+  { id: 'crown', name: 'Goldkrone', note: 'Die Krone der Meister.' },
+  { id: 'bell', name: 'Kuhglocke', note: 'Trophäe der Riesen-Kuh.' },
+  { id: 'sweet', name: 'Zuckerkrone', note: 'Trophäe des Gummibären.' },
+  { id: 'wings', name: 'Entenflügel', note: 'Trophäe der Riesen-Ente.' }
+];
+export const BOSS_REWARDS = [
+  ['char:mila', 'kart:traktor', 'skin:tom:3', 'cos:bell'],
+  ['char:gummi', 'kart:bonbon', 'skin:anna:3', 'cos:sweet'],
+  ['char:quax', 'kart:ente', 'skin:janos:3', 'cos:wings']
 ];
 const REWARD_AT = [
   [], ['skin:tom:1'], ['kart:brummi'], ['char:quaki'], ['paint:blitz:1'], ['skin:anna:1'], ['kart:wiesel'], ['char:janos'],
@@ -88,7 +96,7 @@ function sanitizeProfile(o) {
   const p = fresh();
   if (o && typeof o === 'object') {
     for (const k of ['xp', 'races', 'wins', 'podiums', 'drifts', 'jumps']) p[k] = Math.max(0, Math.floor(+o[k]) || 0);
-    for (const k of ['unlocked', 'tracksDone', 'chal']) if (o[k] && typeof o[k] === 'object') p[k] = Object.assign({}, o[k]);
+    for (const k of ['unlocked', 'tracksDone', 'chal', 'bossProgress']) if (o[k] && typeof o[k] === 'object') p[k] = Object.assign({}, o[k]);
   }
   return p;
 }
@@ -128,11 +136,22 @@ export const kartOk = i => isUnlocked('kart:' + KARTS[i].id);
 export const skinOk = (ci, k) => isUnlocked('skin:' + CHARS[ci].id + ':' + k);
 export const paintOk = (ki, k) => isUnlocked('paint:' + KARTS[ki].id + ':' + k);
 export const cosOk = k => k === 0 || isUnlocked('cos:' + COSMETICS[k - 1].id);
-export const TOTAL = REWARDS.length + STARTERS.size;
-export const unlockedCount = () => REWARDS.filter(r => isUnlocked(r.id)).length + STARTERS.size;
+export const TOTAL = REWARDS.length + BOSS_REWARDS.flat().length + STARTERS.size;
+export const unlockedCount = () => REWARDS.filter(r => isUnlocked(r.id)).length + BOSS_REWARDS.flat().filter(id => isUnlocked(id)).length + STARTERS.size;
+
+export function grantBossVictory(slot, index) {
+  const p = profiles[Math.max(0, Math.min(SLOTS - 1, slot | 0))], rewards = BOSS_REWARDS[index] || [];
+  if (!rewards.length) return [];
+  p.bossProgress[index] = (p.bossProgress[index] | 0) + 1;
+  const fresh = rewards.filter(id => !p.unlocked[id]);
+  for (const id of fresh) p.unlocked[id] = 1;
+  persist(profiles.indexOf(p));
+  return fresh;
+}
 
 export function unlockHint(id) {
-  const r = RULE[id]; if (!r) return '';
+  const r = RULE[id];
+  if (!r) { const i = BOSS_REWARDS.findIndex(group => group.includes(id)); return i < 0 ? '' : 'Besiege ' + ['die Riesen-Kuh', 'den Gummibär', 'die Riesen-Ente'][i] + ' im Boss-Rennen'; }
   return 'Erreiche den Rang ' + levelName(r.level) + ' (' + Math.min(save.xp, LEVELS[r.level].start) + ' / ' + LEVELS[r.level].start + ' XP)';
 }
 export const ruleFrac = id => { const r = RULE[id]; return r ? Math.min(1, save.xp / Math.max(1, LEVELS[r.level].start)) : 1; };

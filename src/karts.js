@@ -95,6 +95,15 @@ export function makeKart(def, pk) {
     for (const s of [-1, 1]) { sph(chromeM, 11.6, 8.8, s * 4.2, 2.3, 2.3, 2.3); sph(lightM, 12.8, 8.8, s * 4.2, 1.5, 1.5, 1.5); }
     cyl(0.3, 7, chromeM, -11.4, 16.6, 0); sph(acc, -11.4, 20.4, 0, 1.4, 1.4, 1.4);
   }
+  if (def.id === 'traktor') {
+    cyl(1.8, 16, chromeM, -12, 17, 6);
+    sph(acc, 17, 12, 0, 4, 4, 5);
+  } else if (def.id === 'bonbon') {
+    for (const s of [-1, 1]) sph(acc, -12, 17, s * 6, 4, 4, 4);
+  } else if (def.id === 'ente') {
+    sph(acc, 18, 7, 0, 6, 1.6, 6);
+    for (const s of [-1, 1]) sph(paint, -9, 13, s * 7, 7, 2, 4);
+  }
   /* Muster */
   const hy = hull.y, hh = hull.H, hx0 = hull.x || 0;
   if (pat === 'stripe') for (const s of [-1, 1]) sph(acc, hx0, hy, s * 1.6, hull.L * 0.46, hh * 0.54, 1.0);
@@ -210,6 +219,20 @@ export function makeDriver(ch, k) {
     add(S, cap, 7, 2.9, 0, 4.4, 0.6, 5.4);
     for (const d of [1, -1]) g.add(badge('J', C2, 3.3, 6.5, 5.5, 0.68, d));
     add(S, yel, -7, 0.4, 0, 2.2, 1.6, 2.6);
+  } else if (ch.id === 'mila' || ch.id === 'gummi' || ch.id === 'quax') {
+    const color = lam(C1), accent = lam(C2);
+    add(S, color, 0, 0, 0, 7.2, 7, 7);
+    for (const z of [-2.8, 2.8]) eye(5.6, 1.3, z, 1.7);
+    if (ch.id === 'mila') {
+      for (const z of [-6, 6]) { add(S, accent, -1, 7, z, 3.2, 4.5, 3); add(S, color, 2, 8.8, z, 2.5, 4, 2); }
+      add(S, lam(0xffb8c9), 7, -2.2, 0, 3, 2.3, 5);
+    } else if (ch.id === 'gummi') {
+      for (const z of [-5, 5]) add(S, color, -1, 7, z, 3.5, 4, 3.5);
+      add(S, accent, 7, -2.4, 0, 2.5, 1.3, 4);
+    } else {
+      add(S, accent, 8, -2.1, 0, 5.6, 1.5, 4.5);
+      add(S, color, -6, 1, 0, 3, 2, 5);
+    }
   } else {
     add(S, lam(C1), 0, 0, 0, 7.2);
   }
@@ -231,13 +254,19 @@ function addCosmetic(body, cs) {
     const band = new THREE.Mesh(new THREE.CylinderGeometry(4.6, 4.6, 2.6, 12, 1, true), bas(0xffc928, { side: THREE.DoubleSide })); crown.add(band);
     for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2, sp = new THREE.Mesh(new THREE.ConeGeometry(1.2, 3.6, 5), gold); sp.position.set(Math.cos(a) * 4.2, 3, Math.sin(a) * 4.2); crown.add(sp); }
     g.add(crown);
+  } else if (cs === 4) {
+    const bell = new THREE.Mesh(new THREE.SphereGeometry(3, 10, 8), gold); bell.position.set(-18, 16, 0); g.add(bell);
+  } else if (cs === 5) {
+    const sweet = new THREE.Mesh(new THREE.IcosahedronGeometry(4, 1), bas(0xff5aa5)); sweet.position.set(-3, 31, 0); g.add(sweet);
+  } else if (cs === 6) {
+    for (const z of [-12, 12]) { const wing = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), bas(0xffd23f)); wing.scale.set(7, 2, 5); wing.position.set(-10, 15, z); g.add(wing); }
   }
   body.add(g);
 }
 export function makeCarMesh(kart, ch, sk, pk, cs) {
   const g = makeKart(kart, pk), d = makeDriver(ch, sk);
   g.userData.body.add(d); g.userData.driver = d;
-  if (cs > 0 && cs <= 3) addCosmetic(g.userData.body, cs | 0);
+  if (cs > 0 && cs <= 6) addCosmetic(g.userData.body, cs | 0);
   return g;
 }
 

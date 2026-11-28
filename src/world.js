@@ -207,7 +207,17 @@ export function buildWorld(def) {
   const big = pts[bigIdx], bigPad = makeJumpPad(); bigPad.scale.setScalar(2.2);
   bigPad.position.set(big.x, 0.4, big.z); bigPad.rotation.y = -big.ang; group.add(bigPad);
   jumps.push({ x: big.x, z: big.z, mesh: bigPad, anim: 0, power: 235 });
-  S.world = { def, group, pts, turn, gaps, gap, launch, near, avoid, rampH, pads, nitroStations, boxes, jumps, length, loop, nearGap };
+  const bossItems = [];
+  for (let k = 0; k < 12; k++) {
+    let idx = Math.floor((k + 0.35) * N / 12);
+    for (let n = 0; n < N && (near[idx] || avoid[idx] || gap[idx]); n++) idx = (idx + 1) % N;
+    const p = pts[idx], lat = k % 2 ? -22 : 22, x = p.x + p.nx * lat, z = p.z + p.nz * lat;
+    const mesh = new THREE.Group(); mesh.position.set(x, 12, z);
+    const orb = new THREE.Mesh(new THREE.IcosahedronGeometry(7, 1), bas(0xffc52e)); mesh.add(orb);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(10, 1.5, 6, 18), bas(0xffffff)); ring.rotation.x = Math.PI / 2; mesh.add(ring);
+    mesh.visible = false; group.add(mesh); bossItems.push({ id: k, idx, x, z, mesh });
+  }
+  S.world = { def, group, pts, turn, gaps, gap, launch, near, avoid, rampH, pads, nitroStations, bossItems, boxes, jumps, length, loop, nearGap };
   S.world.dyn = buildDynamic(plan, group, pts, def);
   buildScenery(def, group, pts);
   buildPuddles(def, group, pts);

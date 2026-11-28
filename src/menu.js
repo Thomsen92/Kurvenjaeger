@@ -27,12 +27,14 @@ const ICONS = {
   mp: '<svg viewBox="0 0 48 48"><circle cx="17" cy="17" r="7"/><circle cx="33" cy="19" r="6"/><path d="M5 40c0-8 5-13 12-13s12 5 12 13M29 30c6-2 14 1 14 10"/></svg>',
   local: '<svg viewBox="0 0 48 48"><rect x="6" y="14" width="36" height="22" rx="8"/><path d="M16 20v10M11 25h10"/><circle cx="31" cy="22" r="2.2"/><circle cx="36" cy="28" r="2.2"/></svg>',
   trial: '<svg viewBox="0 0 48 48"><circle cx="24" cy="27" r="14"/><path d="M24 27V18M20 7h8M24 7v6M37 14l3-3"/></svg>',
+  boss: '<svg viewBox="0 0 48 48"><path d="M8 15l5-8 7 8 4-6 4 6 7-8 5 8-3 22H11z"/><circle cx="18" cy="25" r="2"/><circle cx="30" cy="25" r="2"/></svg>',
   settings: '<svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="7"/><path d="M24 5v7M24 36v7M5 24h7M36 24h7M10.5 10.5l5 5M32.5 32.5l5 5M10.5 37.5l5-5M32.5 15.5l5-5"/></svg>'
 };
 const MODES = [
   { id: 'mp', name: 'Mehrspieler', sub: 'Online mit Freunden' },
   { id: 'local', name: 'Lokales Spiel', sub: 'Gegen Bots und/oder mit Freunden am selben Gerät' },
   { id: 'trial', name: 'Zeitrennen', sub: 'Allein gegen die Uhr, ohne Gegner' },
+  { id: 'boss', name: 'Boss-Rennen', sub: 'Drei riesige Gegner · lokal oder online' },
   { id: 'settings', name: 'Einstellungen', sub: 'Ton, Name und Fortschritt' }
 ];
 
@@ -42,7 +44,7 @@ const M = { i: 0, sel: 'local', settings: false, msg: '', confirm: false, fc: nu
 const PREF = 'kj-prefs-v1';
 S.hp[0] = { ch: 0, sk: 0, kt: 0, pk: 0, cs: 0 }; S.hp[1] = { ch: 1, sk: 0, kt: 0, pk: 0, cs: 0 }; S.hp[2] = { ch: 0, sk: 0, kt: 0, pk: 0, cs: 0 }; S.hp[3] = { ch: 1, sk: 0, kt: 0, pk: 0, cs: 0 };
 function syncP1() { const h = S.hp[0]; S.selChar = h.ch; S.selSkin = h.sk; S.selKart = h.kt; S.selPaint = h.pk; S.selCos = h.cs | 0; }
-function savePrefs() { try { localStorage.setItem(PREF, JSON.stringify({ hp: S.hp, cfg: S.cfg, mode: S.mode, track: S.selTrack, sel: M.sel })); } catch (e) {} }
+function savePrefs() { try { localStorage.setItem(PREF, JSON.stringify({ hp: S.hp, cfg: S.cfg, mode: S.mode, track: S.selTrack, sel: M.sel, bossOnline: !!S.bossOnline })); } catch (e) {} }
 function sanitize() {
   const keep = pslot;
   S.hp.forEach((h, i) => {
@@ -63,7 +65,8 @@ function sanitize() {
     if (o) {
       if (Array.isArray(o.hp)) o.hp.slice(0, 4).forEach((h, i) => Object.assign(S.hp[i], { ch: h.ch | 0, sk: h.sk | 0, kt: h.kt | 0, pk: h.pk | 0, cs: h.cs | 0 }));
       if (o.cfg) Object.assign(S.cfg, o.cfg);
-      if (['mp', 'local', 'trial'].includes(o.mode)) S.mode = o.mode;
+      if (['mp', 'local', 'trial', 'boss'].includes(o.mode)) S.mode = o.mode;
+      S.bossOnline = !!o.bossOnline;
       if (o.sel && MODES.some(m => m.id === o.sel)) M.sel = o.sel;
       if (Number.isInteger(o.track) && TRACKS[o.track]) S.selTrack = o.track;
     }
@@ -74,10 +77,12 @@ function sanitize() {
 /* ----- Ablauf ----- */
 function flow() {
   const f = [{ id: 'main' }];
-  if (S.mode === 'mp') f.push({ id: 'mp' }); else if (S.mode === 'local') f.push({ id: 'local' });
-  const n = S.mode === 'local' ? S.cfg.humans : 1;
+  if (S.mode === 'boss') f.push({ id: 'boss' });
+  const online = S.mode === 'mp' || (S.mode === 'boss' && S.bossOnline), local = S.mode === 'local' || (S.mode === 'boss' && !S.bossOnline);
+  if (online) f.push({ id: 'mp' }); else if (local) f.push({ id: 'local' });
+  const n = local ? S.cfg.humans : 1;
   for (let i = 0; i < n; i++) f.push({ id: 'char', pi: i }, { id: 'kart', pi: i });
-  if (!(S.mode === 'mp' && mp.on && !mpIsHost())) f.push({ id: 'track' });
+  if (!(online && mp.on && !mpIsHost())) f.push({ id: 'track' });
   f.push({ id: 'sum' });
   return f;
 }
@@ -88,7 +93,7 @@ function canNext() {
   const c = cur();
   if (c.id === 'settings') return false;
   if (c.id === 'mp') return mp.on;
-  if (c.id === 'sum' && S.mode === 'mp') return mp.on && mpIsHost() && mpPeers().length >= 2;
+  if (c.id === 'sum' && (S.mode === 'mp' || (S.mode === 'boss' && S.bossOnline))) return mp.on && mpIsHost() && mpPeers().length >= 2;
   return true;
 }
 function go(dir) {
@@ -110,7 +115,7 @@ function go(dir) {
 }
 function launch() {
   savePrefs();
-  if (S.mode === 'mp') { mpHostGo(); return; }
+  if (S.mode === 'mp' || (S.mode === 'boss' && S.bossOnline)) { mpHostGo(); return; }
   startRace();
 }
 export function jumpTo(id, pi) {
@@ -161,6 +166,9 @@ function pageLocal() {
     '<div class="fld"><label>Bots</label><div class="step"><button type="button" class="ghost" data-a="bots" data-d="-1" ' + (c.bots <= minBots ? 'disabled' : '') + ' aria-label="Weniger Bots">−</button><b id="botN">' + c.bots + '</b><button type="button" class="ghost" data-a="bots" data-d="1" ' + (c.bots >= maxBots ? 'disabled' : '') + ' aria-label="Mehr Bots">+</button></div><p class="hint">Insgesamt ' + (c.humans + c.bots) + ' Fahrer am Start (höchstens 8).</p></div>' +
     '<div class="fld"><label>Schwierigkeit der Bots</label>' + seg('diff', [0, 1, 2], c.diff, DIFF_NAMES) + '<p class="hint">' + ['Entspannt fahren, wenig Bonus-Punkte.', 'Ausgewogen, ein paar Bonus-Punkte.', 'Harte Gegner, die meisten Bonus-Punkte.'][c.diff] + '</p></div>' +
     '</div></section>';
+}
+function pageBoss() {
+  return '<section class="page solo"><div class="stage" aria-hidden="true"></div><div class="panel"><h2 class="ptitle">Boss-Rennen</h2><p class="lead">Besiege die Riesen-Kuh, den Gummibär oder die Riesen-Ente auf ihrer Strecke. Sammle Boss-Items und nutze Nitro und Tricks in der Schwächephase.</p><div class="fld"><label>Mitspieler</label><div class="seg"><button type="button" data-a="bossOnline" data-v="0" aria-pressed="' + !S.bossOnline + '">Lokal</button><button type="button" data-a="bossOnline" data-v="1" aria-pressed="' + !!S.bossOnline + '">Online</button></div></div></div></section>';
 }
 function pageMp() {
   let body;
@@ -225,21 +233,21 @@ function pageTrack() {
   }).join('') + '</div></div></section>';
 }
 function pageSum() {
-  const ps = mpPeers(), host = ps[0], tIdx = S.mode === 'mp' && mp.on && host && !mpIsHost() ? clamp(host.presence.tr | 0, 0, TRACKS.length - 1) : S.selTrack, t = TRACKS[tIdx];
-  const n = S.mode === 'local' ? S.cfg.humans : 1;
+  const ps = mpPeers(), host = ps[0], online = S.mode === 'mp' || (S.mode === 'boss' && S.bossOnline), local = S.mode === 'local' || (S.mode === 'boss' && !S.bossOnline), tIdx = online && mp.on && host && !mpIsHost() ? clamp(host.presence.tr | 0, 0, TRACKS.length - 1) : S.selTrack, t = TRACKS[tIdx];
+  const n = local ? S.cfg.humans : 1;
   let rows = '';
   for (let i = 0; i < n; i++) {
     const h = S.hp[i], c = CHARS[h.ch], k = KARTS[h.kt];
     rows += '<div class="srow"><div class="si"><img alt="" src="' + thumb({ pv: 'char', ch: h.ch, sk: h.sk }) + '"><img alt="" src="' + thumb({ pv: 'kart', kt: h.kt, pk: h.pk }) + '"></div><div class="st"><small>' + (n > 1 ? 'Spieler ' + (i + 1) : 'Dein Fahrer') + '</small><b>' + c.name + ' · ' + k.name + '</b><span>Skin ' + CHAR_SKINS[c.id][h.sk][0] + ' · Lack ' + KART_SKINS[k.id][h.pk][0] + '</span></div><button type="button" class="lnk" data-a="goto" data-s="char" data-p="' + i + '">Ändern</button></div>';
   }
-  const mode = S.mode === 'mp' ? 'Mehrspieler' : S.mode === 'trial' ? 'Zeitrennen' : 'Lokales Spiel';
+  const mode = S.mode === 'boss' ? 'Boss-Rennen' : S.mode === 'mp' ? 'Mehrspieler' : S.mode === 'trial' ? 'Zeitrennen' : 'Lokales Spiel';
   let opp;
-  if (S.mode === 'local') opp = '<div class="srow"><div class="st"><small>Gegner</small><b>' + (S.cfg.bots ? S.cfg.bots + (S.cfg.bots === 1 ? ' Bot' : ' Bots') + ' · ' + DIFF_NAMES[S.cfg.diff] : 'Keine Bots') + '</b><span>' + (S.cfg.humans > 1 ? S.cfg.humans + ' Spieler am geteilten Bildschirm' : 'Du fährst allein gegen die Bots') + '</span></div><button type="button" class="lnk" data-a="goto" data-s="local">Ändern</button></div>';
+  if (local) opp = '<div class="srow"><div class="st"><small>Gegner</small><b>' + (S.mode === 'boss' ? ['Riesen-Kuh', 'Gummibär', 'Riesen-Ente'][tIdx] + ' · ' : '') + (S.cfg.bots ? S.cfg.bots + (S.cfg.bots === 1 ? ' Bot' : ' Bots') + ' · ' + DIFF_NAMES[S.cfg.diff] : 'Keine Bots') + '</b><span>' + (S.cfg.humans > 1 ? S.cfg.humans + ' Spieler am geteilten Bildschirm' : 'Du fährst allein gegen die Bots') + '</span></div><button type="button" class="lnk" data-a="goto" data-s="local">Ändern</button></div>';
   else if (S.mode === 'trial') opp = '<div class="srow"><div class="st"><small>Gegner</small><b>Keine</b><span>Du fährst gegen die Uhr, Item-Würfel sind aus.</span></div></div>';
   else opp = '<div class="srow col"><div class="st"><small>Raum</small><b>Raum ' + esc(mp.code) + '</b></div>' + lobbyHtml() + '</div>';
-  const tr = '<div class="srow"><div class="si"><canvas width="300" height="170" data-t="' + tIdx + '"></canvas></div><div class="st"><small>Strecke</small><b>' + t.name + '</b><span>' + t.info + '</span></div>' + (S.mode === 'mp' && !mpIsHost() ? '' : '<button type="button" class="lnk" data-a="goto" data-s="track">Ändern</button>') + '</div>';
+  const tr = '<div class="srow"><div class="si"><canvas width="300" height="170" data-t="' + tIdx + '"></canvas></div><div class="st"><small>Strecke</small><b>' + t.name + '</b><span>' + t.info + '</span></div>' + (online && !mpIsHost() ? '' : '<button type="button" class="lnk" data-a="goto" data-s="track">Ändern</button>') + '</div>';
   let foot = '';
-  if (S.mode === 'mp') foot = '<p class="hint">' + (!mp.on ? 'Du bist in keinem Raum.' : ps.length < 2 ? 'Warte auf Mitspieler …' : mpIsHost() ? 'Alle da? Dann starte das Rennen für alle.' : 'Der Gastgeber (★) startet das Rennen. Die Strecke bestimmt er.') + '</p>';
+  if (online) foot = '<p class="hint">' + (!mp.on ? 'Du bist in keinem Raum.' : ps.length < 2 ? 'Warte auf Mitspieler …' : mpIsHost() ? 'Alle da? Dann starte das Rennen für alle.' : 'Der Gastgeber (★) startet das Rennen. Die Strecke bestimmt er.') + '</p>';
   return '<section class="page">' + stageEl('track') + '<div class="panel"><h2 class="ptitle">Rennübersicht</h2><div class="srow"><div class="st"><small>Modus</small><b>' + mode + '</b></div><button type="button" class="lnk" data-a="goto" data-s="main">Ändern</button></div>' + rows + opp + tr + foot + '</div></section>';
 }
 function accountHtml() {
@@ -287,7 +295,7 @@ function drawTrackCanvases() { document.querySelectorAll('#page canvas[data-t]')
 
 /* ----- Anzeige ----- */
 function backdrop() { buildWorld(TRACKS[S.selTrack]); resetRace(); }
-const KICK = { main: 'Hauptmenü', mp: 'Mehrspieler', local: 'Lokales Spiel', char: 'Charakterauswahl', kart: 'Autoauswahl', track: 'Streckenauswahl', sum: 'Rennübersicht', settings: 'Einstellungen' };
+const KICK = { main: 'Hauptmenü', boss: 'Boss-Rennen', mp: 'Mehrspieler', local: 'Lokales Spiel', char: 'Charakterauswahl', kart: 'Autoauswahl', track: 'Streckenauswahl', sum: 'Rennübersicht', settings: 'Einstellungen' };
 function focusFor(c) {
   const h = S.hp[c.pi | 0];
   M.fc = { ch: h.ch, sk: h.sk, kt: h.kt, pk: h.pk, cs: h.cs | 0 };
@@ -304,7 +312,7 @@ function setNav() {
   const f = flow(), c = cur(), back = $('#navBack'), next = $('#navNext');
   back.disabled = !M.settings && M.i === 0; back.hidden = false;
   let label = 'Weiter';
-  if (c.id === 'sum') label = S.mode === 'mp' ? (mpIsHost() ? 'Gemeinsam starten' : 'Warte auf Gastgeber') : 'Rennen starten';
+  if (c.id === 'sum') label = (S.mode === 'mp' || (S.mode === 'boss' && S.bossOnline)) ? (mpIsHost() ? 'Gemeinsam starten' : 'Warte auf Gastgeber') : 'Rennen starten';
   next.textContent = label; next.disabled = !canNext(); next.hidden = c.id === 'settings';
   $('#navStep').textContent = c.id === 'settings' ? '' : 'Schritt ' + (Math.min(M.i, f.length - 1) + 1) + ' von ' + f.length;
 }
@@ -314,7 +322,7 @@ export function show(anim) {
   if (c.id === 'char' || c.id === 'kart') { if (!M.fc || M.fcFor !== c.id + (c.pi | 0)) { focusFor(c); M.fcFor = c.id + (c.pi | 0); } } else M.fcFor = '';
   if (c.id === 'char' || c.id === 'kart') sanitize();
   if (c.id === 'main' || c.id === 'track' || c.id === 'sum') { if (anim !== false) backdrop(); }
-  const html = { main: pageMain, mp: pageMp, local: pageLocal, char: () => pageChar(c.pi), kart: () => pageKart(c.pi), track: pageTrack, sum: pageSum, settings: pageSettings }[c.id]();
+  const html = { main: pageMain, boss: pageBoss, mp: pageMp, local: pageLocal, char: () => pageChar(c.pi), kart: () => pageKart(c.pi), track: pageTrack, sum: pageSum, settings: pageSettings }[c.id]();
   const keep = anim === false ? top.scrollTop : 0;
   pg.innerHTML = html;
   if (anim !== false) { pg.className = ''; void pg.offsetWidth; pg.className = 'in-' + (M.dir || 'fwd'); }
@@ -333,6 +341,7 @@ export function renderMenu(reset) {
 function act(a, d) {
   const c = cur(); useSlot(c.id === 'char' || c.id === 'kart' ? c.pi | 0 : 0);
   if (a === 'mode') { if (M.sel === d.m) { go(1); return; } M.sel = d.m; document.querySelectorAll('.mode').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === d.m)); savePrefs(); return; }
+  if (a === 'bossOnline') { S.bossOnline = d.v === '1'; savePrefs(); show(false); return; }
   if (a === 'cfg') {
     const v = +d.v;
     if (d.k === 'humans') { S.cfg.humans = v; sanitize(); show(false); }

@@ -3,14 +3,20 @@ const LAPS = 3, ROAD_HALF = 64, CURB = 6, EDGE = 104, RAMP_H = 11, G = 250, GAPL
 const KARTS = [
   { id: 'blitz', name: 'Blitz', role: 'Schnell', color: 0xff4b3e, css: '#ff4b3e', max: 156, acc: 58, turn: 1.9, grip: 5.2, mass: 1 },
   { id: 'brummi', name: 'Brummi', role: 'Stabil', color: 0xffd23f, css: '#ffd23f', max: 146, acc: 54, turn: 2.0, grip: 8.5, mass: 1.5 },
-  { id: 'wiesel', name: 'Wiesel', role: 'Wendig', color: 0x4fd8ff, css: '#4fd8ff', max: 140, acc: 74, turn: 2.35, grip: 6.5, mass: 0.8 }
+  { id: 'wiesel', name: 'Wiesel', role: 'Wendig', color: 0x4fd8ff, css: '#4fd8ff', max: 140, acc: 74, turn: 2.35, grip: 6.5, mass: 0.8 },
+  { id: 'traktor', name: 'Kuhkraft', role: 'Boss-Kart', color: 0xf5f0de, css: '#f5f0de', max: 151, acc: 58, turn: 1.95, grip: 8, mass: 1.35 },
+  { id: 'bonbon', name: 'Zuckerblitz', role: 'Boss-Kart', color: 0xff5ca8, css: '#ff5ca8', max: 158, acc: 63, turn: 2.05, grip: 6.4, mass: 1 },
+  { id: 'ente', name: 'Quakmobil', role: 'Boss-Kart', color: 0xffd438, css: '#ffd438', max: 148, acc: 70, turn: 2.25, grip: 7, mass: 0.95 }
 ];
 const CHARS = [
   { id: 'tom', name: 'Tom', kind: 'Tomate', note: 'Saftig, ausgewogen und fix.', torso: 0xc92a3a, mods: { max: 1, acc: 1, turn: 1, grip: 1, mass: 1 } },
   { id: 'anna', name: 'Anna', kind: 'Rennfahrerin', note: 'Flink, mit wehendem Zopf.', torso: 0x7a5cff, mods: { max: 0.97, acc: 1.05, turn: 1.14, grip: 1, mass: 0.9 } },
   { id: 'flavio', name: 'Flavio', kind: 'Kartprofi', note: 'Schwer und schnell.', torso: 0x2b4fa8, mods: { max: 1.06, acc: 1, turn: 0.92, grip: 1, mass: 1.3 } },
   { id: 'quaki', name: 'Quaki', kind: 'Frosch', note: 'Haftet wie Kleber.', torso: 0xff7a59, mods: { max: 1, acc: 0.95, turn: 1, grip: 1.2, mass: 1 } },
-  { id: 'janos', name: 'Janos', kind: 'Tigerente', note: 'Startet wie ein Blitz.', torso: 0xffc83d, mods: { max: 0.97, acc: 1.2, turn: 1, grip: 1, mass: 0.95 } }
+  { id: 'janos', name: 'Janos', kind: 'Tigerente', note: 'Startet wie ein Blitz.', torso: 0xffc83d, mods: { max: 0.97, acc: 1.2, turn: 1, grip: 1, mass: 0.95 } },
+  { id: 'mila', name: 'Mila', kind: 'Rennkuh', note: 'Fährt ruhig und kräftig.', torso: 0xe8e6df, mods: { max: 0.98, acc: 1.02, turn: 1, grip: 1.12, mass: 1.2 } },
+  { id: 'gummi', name: 'Gummi', kind: 'Gummibär', note: 'Springt leicht um jede Kurve.', torso: 0xff5aa5, mods: { max: 1.04, acc: 1.08, turn: 1.06, grip: 0.96, mass: 0.9 } },
+  { id: 'quax', name: 'Quax', kind: 'Rennente', note: 'Mag Tempo und Wasser.', torso: 0xffd23f, mods: { max: 1.01, acc: 1.1, turn: 1.03, grip: 1, mass: 0.95 } }
 ];
 const MOD_NAMES = { max: 'Tempo', acc: 'Antritt', turn: 'Lenkung', grip: 'Haftung', mass: 'Gewicht' };
 const FACES = {
@@ -18,23 +24,32 @@ const FACES = {
   anna: '<ellipse cx="40" cy="32" rx="5" ry="11" fill="#f2c94c"/><circle cx="24" cy="25" r="17" fill="#f2c94c"/><circle cx="24" cy="29" r="12.5" fill="#f2c6a0"/><path d="M10 25q14-17 28 0q-5-7-14-7t-14 7z" fill="#f2c94c"/><circle cx="19" cy="29" r="2" fill="#111"/><circle cx="29" cy="29" r="2" fill="#111"/><path d="M20 35q4 3 8 0" fill="none" stroke="#c0394e" stroke-width="2" stroke-linecap="round"/><circle cx="37" cy="20" r="3" fill="#ff4b9a"/>',
   flavio: '<circle cx="24" cy="29" r="15" fill="#f2c6a0"/><path d="M8 25a16 16 0 0 1 32 0z" fill="#d62828"/><rect x="26" y="22" width="19" height="5" rx="2.5" fill="#d62828"/><circle cx="22" cy="15" r="6.4" fill="#fff"/><text x="22" y="19.6" text-anchor="middle" font-family="Arial Black,Arial,sans-serif" font-weight="900" font-size="11" fill="#d62828">F</text><circle cx="18" cy="31" r="2" fill="#111"/><circle cx="30" cy="31" r="2" fill="#111"/><ellipse cx="24" cy="34" rx="3.4" ry="3" fill="#e8a07c"/><path d="M24 37q-4 -2 -10 1q2 5 10 1q8 4 10 -1q-6 -3 -10 -1z" fill="#3a2418"/>',
   janos: '<circle cx="24" cy="30" r="15" fill="#ffd23f"/><path d="M13 22l3 7M24 20v8M35 22l-3 7" stroke="#222" stroke-width="3" stroke-linecap="round"/><circle cx="17" cy="31" r="4" fill="#fff"/><circle cx="31" cy="31" r="4" fill="#fff"/><circle cx="18" cy="31.5" r="2" fill="#111"/><circle cx="32" cy="31.5" r="2" fill="#111"/><ellipse cx="24" cy="39" rx="8" ry="4.2" fill="#ff8a1f"/><path d="M9 23a15 13 0 0 1 30 0z" fill="#2b6fd0"/><rect x="27" y="21" width="17" height="4" rx="2" fill="#2b6fd0"/><circle cx="21" cy="13" r="6" fill="#fff"/><text x="21" y="17.4" text-anchor="middle" font-family="Arial Black,Arial,sans-serif" font-weight="900" font-size="11" fill="#2b6fd0">J</text>',
+  mila: '<circle cx="24" cy="28" r="16" fill="#f5f0de"/><ellipse cx="24" cy="35" rx="10" ry="6" fill="#ffb7c8"/><circle cx="18" cy="26" r="3"/><circle cx="30" cy="26" r="3"/><path d="M12 13l5 7M36 13l-5 7" stroke="#ddd" stroke-width="5"/>',
+  gummi: '<circle cx="24" cy="28" r="16" fill="#ff5aa5"/><circle cx="12" cy="14" r="6" fill="#ff5aa5"/><circle cx="36" cy="14" r="6" fill="#ff5aa5"/><circle cx="18" cy="27" r="3"/><circle cx="30" cy="27" r="3"/><ellipse cx="24" cy="35" rx="6" ry="3" fill="#bb286a"/>',
+  quax: '<circle cx="24" cy="28" r="16" fill="#ffd23f"/><ellipse cx="32" cy="34" rx="12" ry="5" fill="#ff8a24"/><circle cx="18" cy="25" r="3"/><circle cx="30" cy="25" r="3"/><path d="M10 13q14-10 28 0" stroke="#2b6fd0" stroke-width="6" fill="none"/>',
   quaki: '<circle cx="24" cy="33" r="14" fill="#8ae068"/><circle cx="12" cy="24" r="6" fill="#8ae068"/><circle cx="36" cy="24" r="6" fill="#8ae068"/><circle cx="12" cy="24" r="4" fill="#fff"/><circle cx="36" cy="24" r="4" fill="#fff"/><circle cx="13" cy="24.5" r="2" fill="#111"/><circle cx="37" cy="24.5" r="2" fill="#111"/><path d="M14 37q10 7 20 0" fill="none" stroke="#14301b" stroke-width="3" stroke-linecap="round"/><path d="M10 19a14 14 0 0 1 28 0z" fill="#1f9d3a"/><rect x="8" y="17.5" width="32" height="3.6" rx="1.8" fill="#1f9d3a"/><circle cx="24" cy="10" r="6.6" fill="#fff"/><text x="24" y="15" text-anchor="middle" font-family="Arial Black,Arial,sans-serif" font-weight="900" font-size="12" fill="#1f9d3a">L</text>',
 };
 
 const hx = n => '#' + ('000000' + n.toString(16)).slice(-6);
 /* Skins: [Name, Hauptfarbe, Akzent, Oberkörper]; Skin 0 = Original */
 const CHAR_SKINS = {
-  tom: [['Original', 0xe63946, 0x2b6fd0, 0xc92a3a], ['Gelb', 0xffc83d, 0xe63946, 0xe0a82e], ['Grün', 0x7ac143, 0x2b2f4a, 0x5a9a2e]],
-  anna: [['Original', 0xf2c94c, 0xff4b9a, 0x7a5cff], ['Rot', 0xd9482f, 0xffd23f, 0x2fd0c0], ['Dunkel', 0x3a2a24, 0x4fd8ff, 0xff4b9a]],
+  tom: [['Original', 0xe63946, 0x2b6fd0, 0xc92a3a], ['Gelb', 0xffc83d, 0xe63946, 0xe0a82e], ['Grün', 0x7ac143, 0x2b2f4a, 0x5a9a2e], ['Kuhflecken', 0xf5f0de, 0x24242c, 0xf5f0de]],
+  anna: [['Original', 0xf2c94c, 0xff4b9a, 0x7a5cff], ['Rot', 0xd9482f, 0xffd23f, 0x2fd0c0], ['Dunkel', 0x3a2a24, 0x4fd8ff, 0xff4b9a], ['Zuckerpink', 0xff5aa5, 0xffd23f, 0xff5aa5]],
   flavio: [['Original', 0xd62828, 0x3a2418, 0x2b4fa8], ['Grün', 0x2f9e44, 0x1b1e27, 0xd62828], ['Blau', 0x2f6fd0, 0x7a5a3a, 0xffd23f]],
-  janos: [['Original', 0xffd23f, 0x2b6fd0, 0xffc83d], ['Orange', 0xffa030, 0xe63946, 0xff8a2b], ['Hell', 0xfff0a0, 0x2fa05a, 0xffe066]],
-  quaki: [['Original', 0x8ae068, 0x1f9d3a, 0xff7a59], ['Lila', 0xb36bff, 0xffd23f, 0x2fd0c0], ['Gold', 0xffc83d, 0xe0502f, 0x5a3aa0]]
+  janos: [['Original', 0xffd23f, 0x2b6fd0, 0xffc83d], ['Orange', 0xffa030, 0xe63946, 0xff8a2b], ['Hell', 0xfff0a0, 0x2fa05a, 0xffe066], ['Planschblau', 0x4fd8ff, 0xff8a24, 0x2b6fd0]],
+  quaki: [['Original', 0x8ae068, 0x1f9d3a, 0xff7a59], ['Lila', 0xb36bff, 0xffd23f, 0x2fd0c0], ['Gold', 0xffc83d, 0xe0502f, 0x5a3aa0]],
+  mila: [['Original', 0xf5f0de, 0x292d38, 0xe8e6df]],
+  gummi: [['Original', 0xff5aa5, 0xffd55b, 0xff5aa5]],
+  quax: [['Original', 0xffd23f, 0xff8a24, 0xffd23f]]
 };
 /* Lacke: [Name, Farbe, Zweitfarbe, Muster] */
 const KART_SKINS = {
   blitz: [['Rennrot', 0xff4b3e, 0xffffff, 'stripe'], ['Mitternacht', 0x2b3a8f, 0xffd23f, 'sides'], ['Limette', 0x7ae03a, 0x1b1e27, 'dots']],
   brummi: [['Sonnengelb', 0xffd23f, 0x1b1e27, 'sides'], ['Wald', 0x2f8f4a, 0xf2e6c8, 'stripe'], ['Orange', 0xff8a2b, 0xffffff, 'dots']],
-  wiesel: [['Himmel', 0x4fd8ff, 0xffffff, 'dots'], ['Pink', 0xff5ab8, 0xfff2a8, 'stripe'], ['Violett', 0x8a5cff, 0x4fd8ff, 'sides']]
+  wiesel: [['Himmel', 0x4fd8ff, 0xffffff, 'dots'], ['Pink', 0xff5ab8, 0xfff2a8, 'stripe'], ['Violett', 0x8a5cff, 0x4fd8ff, 'sides']],
+  traktor: [['Milchweiß', 0xf5f0de, 0x292d38, 'sides']],
+  bonbon: [['Zuckerpink', 0xff5aa5, 0xffd55b, 'dots']],
+  ente: [['Entengelb', 0xffd23f, 0xff8a24, 'stripe']]
 };
 function faceSvg(id, k) {
   let t = FACES[id]; const base = CHAR_SKINS[id][0], sk = CHAR_SKINS[id][k];

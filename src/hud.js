@@ -19,6 +19,13 @@ export function updateHud() {
   $('#nitroFill').style.width = S.player.nitro + '%';
   $('#nitroHud').classList.toggle('active', !!S.player.nitroOn);
   $('#bTrick').hidden = !(S.player.air && !S.player.chute && !S.player.fall && S.player.airTime >= 0.25);
+  if (S.bossMode && S.boss) {
+    const names = ['Riesen-Kuh', 'Gummibär', 'Riesen-Ente'];
+    setTxt('bossName', $('#bossName'), names[S.boss.index]);
+    setTxt('bossState', $('#bossState'), { watch: 'Beobachtet', warn: 'Angriff kommt!', strike: 'Angriff!', recover: 'Schwächephase', defeated: 'Besiegt!' }[S.boss.state] || '');
+    $('#bossFill').style.width = S.boss.hp / S.boss.maxHp * 100 + '%';
+    $('#bossHud').classList.toggle('danger', S.boss.state === 'warn' || S.boss.state === 'strike');
+  }
   let key = 'none', html = '<span>ITEM</span>';
   if (S.player.roll > 0) { const k = iconKeys[Math.floor(performance.now() / 90) % iconKeys.length]; key = 'roll' + k; html = svgIcon(ITEMS[k].svg); }
   else if (S.player.item) { key = S.player.item; html = svgIcon(ITEMS[S.player.item].svg); }

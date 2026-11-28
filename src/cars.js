@@ -1,4 +1,4 @@
-import { KARTS, CHARS, BOTS, DIFF_SKILL } from './data.js';
+import { KARTS, CHARS, BOTS, DIFF_SKILL, CHAR_SKINS, KART_SKINS } from './data.js';
 import { S } from './state.js';
 import { N, rand, wrapIdx } from './util.js';
 import { carsGroup, bananas, rockets, makeCarMesh } from './karts.js';
@@ -29,7 +29,8 @@ export function resetRace() {
   for (const b of bananas) { b.life = 0; b.m.visible = false; }
   for (const r of rockets) { r.life = 0; r.m.visible = false; r.iceM.visible = false; }
   S.cars = []; S.humans = [];
-  const nh = S.mode === 'local' ? S.cfg.humans : 1, nb = S.mode === 'trial' ? 0 : S.mode === 'local' ? S.cfg.bots : 3;
+  const local = S.mode === 'local' || (S.mode === 'boss' && !S.bossOnline);
+  const nh = local ? S.cfg.humans : 1, nb = S.mode === 'trial' ? 0 : local ? S.cfg.bots : 3;
   const list = [];
   for (let i = 0; i < nh; i++) {
     const h = S.hp[i];
@@ -38,7 +39,7 @@ export function resetRace() {
   const base = DIFF_SKILL[S.cfg.diff] === undefined ? 0.9 : DIFF_SKILL[S.cfg.diff], names = shuffle(BOTS.slice());
   for (let i = 0; i < nb; i++) {
     const kt = KARTS[Math.floor(Math.random() * KARTS.length)], ch = CHARS[Math.floor(Math.random() * CHARS.length)];
-    list.push({ name: names[i % names.length].name, skill: Math.min(1, base + (Math.random() - 0.5) * 0.05), kart: kt, ch, isPlayer: false, sk: rnd3(), pk: rnd3() });
+    list.push({ name: names[i % names.length].name, skill: Math.min(1, base + (Math.random() - 0.5) * 0.05), kart: kt, ch, isPlayer: false, sk: Math.floor(Math.random() * CHAR_SKINS[ch.id].length), pk: Math.floor(Math.random() * KART_SKINS[kt.id].length) });
   }
   shuffle(list);
   S.gridN = list.length;

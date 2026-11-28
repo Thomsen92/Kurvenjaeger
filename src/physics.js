@@ -163,7 +163,7 @@ export function stepCar(c, dt) {
     const gl = sup.solid ? sup.h : 0;
     if (c.y <= gl && c.vy < 0) {
       c.chute = false; const wasFeather = c.feather; c.hop = false; c.feather = false;
-      if (onPlat) { c.air = false; c.y = gl; c.vy = 0; c.boost = Math.max(c.boost, wasFeather ? 0.9 : 0.35); const trick = landStunts(c); if (!wasFeather && trick.points && c === S.player) banner('Saubere Landung!', trick.points + ' Punkte', 'show'); if (!wasFeather && trick.fall) { c.fall = true; c.vy = -30; } if (!c.fall && c.airTime >= 0.55) awardNitro(c, Math.min(16, 5 + c.airTime * 2), true); c.airTime = 0; if (c === S.player) S.shakeT = 0.18; for (let i = 0; i < 4; i++) spawnPuff(c.x, 3, c.z, 0xe8e8e8, 0.4, 6); }
+      if (onPlat) { c.air = false; c.y = gl; c.vy = 0; c.boost = Math.max(c.boost, wasFeather ? 0.9 : 0.35); const trick = landStunts(c); if (!wasFeather && trick.points && c === S.player) banner('Saubere Landung!', trick.points + ' Punkte', 'show'); if (!wasFeather && trick.points && c.isPlayer && S.bossMode) S.bossDamage?.(Math.min(60, trick.points / 12)); if (!wasFeather && trick.fall) { c.fall = true; c.vy = -30; } if (!c.fall && c.airTime >= 0.55) awardNitro(c, Math.min(16, 5 + c.airTime * 2), true); c.airTime = 0; if (c === S.player) S.shakeT = 0.18; for (let i = 0; i < 4; i++) spawnPuff(c.x, 3, c.z, 0xe8e8e8, 0.4, 6); }
       else { c.air = false; c.fall = true; if (c === S.player) { banner('Abgestürzt!', '', 'show'); vib(60); } }
     }
   }
@@ -210,7 +210,7 @@ export function stepCar(c, dt) {
   if (!c.finished && c.prog >= LAPS * N) {
     c.finished = true; c.finishT = S.raceT;
     if (c === S.player) banner('Ziel!', '', 'stay');
-    if (c.isPlayer && S.cars.every(o => !o.isPlayer || o.finished)) { S.state = 'finish'; S.finishWait = 2.4; }
+    if (!S.bossMode && c.isPlayer && S.cars.every(o => !o.isPlayer || o.finished)) { S.state = 'finish'; S.finishWait = 2.4; }
   }
 }
 

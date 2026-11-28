@@ -51,6 +51,12 @@ body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);font
 #nitroFill{display:block;height:100%;background:linear-gradient(90deg,#2584ed,#63e5ff);width:100%}
 #nitroHud.active .nitroTrack{box-shadow:0 0 18px #ff9d2c;border-color:#ffb34f}
 #nitroHud.active #nitroFill{background:linear-gradient(90deg,#ef6125,#ffbf46)}
+#bossHud{position:absolute;top:12px;left:50%;transform:translateX(-50%);width:min(340px,47vw);font:700 13px var(--body);text-shadow:0 2px 3px #000;pointer-events:none}
+#bossHud>div:first-child{display:flex;justify-content:space-between;gap:8px;margin-bottom:5px}
+#bossState{color:#ffd23f}
+.bossTrack{height:15px;border:2px solid #f5ddd9;border-radius:8px;background:#29131f;overflow:hidden}
+#bossFill{display:block;width:100%;height:100%;background:linear-gradient(90deg,#a32b6c,#ff746e)}
+#bossHud.danger .bossTrack{box-shadow:0 0 16px #ff422b}
 #bItem{width:clamp(96px,27vw,120px);height:clamp(96px,27vw,120px);border-radius:50%;border:3px solid rgba(255,255,255,.4);background:rgba(14,17,24,.6)}
 #bItem svg{width:62%;height:62%}
 #bItem span{font-size:15px;letter-spacing:.08em;color:#dfe6f3}
@@ -279,6 +285,7 @@ button:disabled{opacity:.4;cursor:not-allowed}
 /* Geteilter Bildschirm: das Overlay zeichnet das HUD je Teilbild */
 .split #hud{display:none}
 @media (max-width:520px){
+  #bossHud{top:54px;width:57vw;left:auto;right:8px;transform:none;font-size:10px}
   #ctl{padding-left:8px;padding-right:8px}
   #ctl>div{gap:4px}
   .steer{width:56px;height:64px;border-radius:16px}

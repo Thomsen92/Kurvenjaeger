@@ -8,10 +8,11 @@ import { resetRace, locate } from './cars.js';
 import { updateHazards } from './items.js';
 import { dynUpdate, dynReset } from './dynamic.js';
 import { sorted, stepCar, collide } from './physics.js';
-import { mp, mpBuildCars, mpSend, mpRemote } from './multiplayer.js';
+import { mp, mpBuildCars, mpSend, mpRemote, mpIsHost, mpFx, mpSyncBoss } from './multiplayer.js';
+import { initBoss, bossTick, attackBoss } from './boss.js';
 import { banner } from './input.js';
 import { renderMenu, jumpTo } from './menu.js';
-import { grantRewards } from './save.js';
+import { grantRewards, grantBossVictory } from './save.js';
 import { prepareRewards, hideRewards } from './rewards.js';
 
 /* ---------- Spielfluss ---------- */
@@ -20,9 +21,11 @@ export function resetBoxes() {
   const off = S.mode === 'trial' && !mp.active;
   for (const b of S.world.boxes) { b.t = off ? 1e9 : 0; b.mesh.visible = !off; }
 }
-const hudOff = () => { $('#hud').hidden = true; $('#ctl').hidden = true; $('#speed').hidden = true; $('#nitroHud').hidden = true; $('#wrong').hidden = true; $('#app').classList.remove('split'); };
+const hudOff = () => { $('#hud').hidden = true; $('#ctl').hidden = true; $('#speed').hidden = true; $('#nitroHud').hidden = true; $('#bossHud').hidden = true; $('#wrong').hidden = true; $('#app').classList.remove('split'); };
 export function startRace() {
-  if (mp.pending) { const pen = mp.pending; mp.pending = null; mpBuildCars(pen); } else { mp.active = false; resetRace(); }
+  if (mp.pending) { const pen = mp.pending; mp.pending = null; S.bossMode = !!pen.boss; mpBuildCars(pen); } else { mp.active = false; S.bossMode = S.mode === 'boss'; resetRace(); }
+  initBoss();
+  S.bossDamage = amount => attackBoss(amount, mp.active && !mpIsHost() ? d => mpFx(d) : null);
   resetBoxes(); dynReset();
   S.state = 'count'; S.countT = 3.6; S.lastCount = -1; S.finishExtra = 0;
   podiumStop(); $('#menu').hidden = true; $('#over').hidden = true; hideRewards();
@@ -30,11 +33,12 @@ export function startRace() {
   $('#app').classList.toggle('split', split);
   $('#hud').hidden = false; $('#ctl').hidden = split; $('#speed').hidden = split;
   $('#nitroHud').hidden = split;
+  $('#bossHud').hidden = !S.bossMode;
   btn.L = btn.R = btn.drift = btn.nitro = false; $('#bTrick').hidden = true;
 }
 export function toMenu() {
   S.state = 'menu'; podiumStop(); $('#over').hidden = true; hideRewards(); $('#menu').hidden = false; hudOff();
-  mp.active = false; S.views = null; renderMenu(true); resetBoxes();
+  mp.active = false; S.bossMode = false; S.views = null; renderMenu(true); resetBoxes();
 }
 /* Zurück zur Streckenauswahl (Mehrspieler-Gäste haben keine, dort landen sie in der Rennübersicht) */
 export function toTrackSelect() { toMenu(); jumpTo('track'); }
@@ -53,8 +57,8 @@ function buildRows(order) {
 const humanLabel = c => S.humans.length > 1 ? 'Spieler ' + ((c.pi | 0) + 1) : 'Du';
 export function showResults() {
   const order = sorted(), rowsAll = buildRows(order), place = rowsAll.findIndex(r => r.c === S.player) + 1, multi = S.humans.length > 1, trial = S.mode === 'trial';
-  $('#overKick').textContent = trial ? 'Siegerehrung · Zeitrennen' : 'Siegerehrung';
-  $('#overTitle').textContent = trial ? fmt(S.player.finishT) : multi ? rowsAll[0].c.name + ' gewinnt' : 'Platz ' + place;
+  $('#overKick').textContent = S.bossMode ? 'Boss-Rennen' : trial ? 'Siegerehrung · Zeitrennen' : 'Siegerehrung';
+  $('#overTitle').textContent = S.bossMode ? (S.bossWin ? 'Boss besiegt!' : 'Boss entkommen') : trial ? fmt(S.player.finishT) : multi ? rowsAll[0].c.name + ' gewinnt' : 'Platz ' + place;
   const TROPHY = '<svg class="tr" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10v5a5 5 0 0 1-10 0zM7 5H3v2a4 4 0 0 0 4 4M17 5h4v2a4 4 0 0 1-4 4M12 13v4M8 21h8M9 17h6v4H9z"/></svg>';
   $('#results').innerHTML = rowsAll.map(r => {
     const c = r.c, mine = c.isPlayer && !c.remote;
@@ -62,7 +66,7 @@ export function showResults() {
   }).join('');
   $('#rTime').textContent = fmt(S.player.finishT); $('#rLap').textContent = fmt(S.player.bestLap);
   const key = (trial ? 'kurvenjaeger-tt-' : 'kurvenjaeger-best-') + S.world.def.id, old = lsGet(key);
-  const isBest = (trial || place === 1) && (!old || S.player.finishT < old);
+  const isBest = !S.bossMode && (trial || place === 1) && (!old || S.player.finishT < old);
   if (isBest) lsSet(key, S.player.finishT);
   $('#newBest').hidden = !isBest;
   hudOff();
@@ -71,12 +75,14 @@ export function showResults() {
   const rws = S.humans.filter(h => !h.remote).map(h => {
     const pl = rowsAll.findIndex(r => r.c === h) + 1;
     const r = grantRewards({ slot: h.pi | 0, place: pl, cars: S.cars.length, opponents: S.cars.length - 1, mode: S.mode, trackId: S.world.def.id, isBest: isBest && h === S.player, driftN: h.driftN | 0, jumpN: h.jumpN | 0, diff: S.cfg.diff });
+    if (S.bossMode && S.bossWin) r.unlocks.push(...grantBossVictory(h.pi | 0, S.boss.index));
     r.label = multi ? 'Spieler ' + ((h.pi | 0) + 1) : ''; r.place = pl; return r;
   });
   prepareRewards(rws, { multi, trial, time: S.player.finishT });
   /* Siegerehrung: 3D-Szene mit den tatsächlichen Platzierungen */
   const cp = $('#cpanel'); cp.classList.remove('show');
-  podiumStart(rowsAll.map(r => ({ ch: r.c.ch, sk: r.c.sk | 0, place: r.place, label: r.c.isPlayer && !r.c.remote ? humanLabel(r.c) : r.c.name })), () => cp.classList.add('show'));
+  if (S.bossMode) { podiumStop(); cp.classList.add('show'); }
+  else podiumStart(rowsAll.map(r => ({ ch: r.c.ch, sk: r.c.sk | 0, place: r.place, label: r.c.isPlayer && !r.c.remote ? humanLabel(r.c) : r.c.name })), () => cp.classList.add('show'));
   $('#over').hidden = false; S.state = 'over';
 }
 
@@ -95,6 +101,7 @@ export function update(dt) {
   const order = sorted(); order.forEach((c, i) => { c.rank = i; });
   dynUpdate(dt);
   for (const c of S.cars) { if (c.remote) { mpRemote(c, dt); continue; } if (!go) { locate(c); continue; } stepCar(c, dt); }
+  if (S.bossMode && go) { if (mp.active && !mpIsHost()) mpSyncBoss(); bossTick(dt, !mp.active || mpIsHost(), d => mpFx(d)); }
   mpSend(dt); audioTick();
   if (go) { collide(); updateHazards(dt); }
   updateWalkers(dt);
