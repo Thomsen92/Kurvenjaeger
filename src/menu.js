@@ -269,6 +269,7 @@ function accountHtml() {
 function pageSettings() {
   return '<section class="page solo"><div class="stage" aria-hidden="true"></div><div class="panel"><h2 class="ptitle">Einstellungen</h2>' +
     '<div class="fld"><label>Ton</label><div class="seg"><button type="button" data-a="mute" data-v="0" aria-pressed="' + !sfx.muted() + '">Ton an</button><button type="button" data-a="mute" data-v="1" aria-pressed="' + sfx.muted() + '">Ton aus</button></div></div>' +
+    '<div class="fld"><label>Effekte (Tempo-Linien, Wackeln, Vignette)</label><div class="seg"><button type="button" data-a="fx" data-v="1" aria-pressed="' + (S.fx !== 0) + '">Normal</button><button type="button" data-a="fx" data-v="0" aria-pressed="' + (S.fx === 0) + '">Aus</button></div></div>' +
     '<div class="fld"><label for="setName">Spielername (für Mehrspieler)</label><input id="setName" class="txt plain" data-in="name" maxlength="12" value="' + esc(S.name) + '" autocomplete="off"></div>' +
     accountHtml() + '<div class="fld"><label>Fortschritt</label>' + profiles.slice(0, Math.max(1, S.mode === 'local' ? S.cfg.humans : 1)).map((p, i) => rankCardHtml(p, S.cfg.humans > 1 && S.mode === 'local' ? 'Spieler ' + (i + 1) : 'Dein Rang') + '<p class="info">' + p.races + ' Rennen · ' + p.wins + ' Siege · ' + p.drifts + ' Drift-Boosts · ' + p.jumps + ' Sprünge</p>').join('') +
     '<button type="button" class="ghost danger" data-a="reset">' + (M.confirm ? 'Wirklich alles löschen? Nochmal tippen' : 'Fortschritt zurücksetzen') + '</button></div></div></section>';
@@ -389,6 +390,7 @@ function act(a, d) {
   if (a === 'register') { signUp(ACC.name.trim(), ACC.pw); return; }
   if (a === 'logout') { signOut().then(() => { sanitize(); show(false); }); return; }
   if (a === 'admin') { openAdmin(); return; }
+  if (a === 'fx') { S.fx = d.v === '0' ? 0 : 1; try { localStorage.setItem('kj-fx', String(S.fx)); } catch (e) {} show(false); return; }
   if (a === 'mute') { sfx.init(); sfx.set(d.v !== '1'); show(false); return; }
   if (a === 'reset') { if (!M.confirm) { M.confirm = true; show(false); return; } resetSave(); M.confirm = false; sanitize(); show(false); return; }
 }

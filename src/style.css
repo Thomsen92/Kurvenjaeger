@@ -373,3 +373,9 @@ textarea.txt{text-transform:none;resize:vertical}
 .accb{display:flex;gap:6px}.accb .ghost{font-size:14px;padding:8px 12px}
 @media (max-width:420px){.accf{grid-template-columns:1fr}}
 @media (prefers-reduced-motion:reduce){#page.in-fwd .panel,#page.in-back .panel,.rays,.uchip,.unTop h1,#rwLines li,#confetti i,.unTop .kicker{animation:none}#rwLines li{opacity:1}#confetti{display:none}}
+
+/* Tempoanzeige: ab 85 % gelblich, bei Boost orange und pulsierend */
+#speed.fast b{color:#ffd23f}
+#speed.boost b{color:#ff9d2c;animation:spdPulse .5s ease-in-out infinite}
+@keyframes spdPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.12)}}
+@media (prefers-reduced-motion:reduce){#speed.boost b{animation:none}}

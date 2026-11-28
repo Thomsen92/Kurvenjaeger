@@ -33,6 +33,6 @@ export const SPEEDFX = {
   camStart: 0.8,           // ab diesem Tempoanteil beginnt der Effekt
   driftCam: 0.12,          // Kameraschwenk in Driftrichtung (Bogenmaß, höchstens)
   shakeFast: 0.4, shakeBoost: 1.2, shakeLvl3: 0.8, shakeMax: 1.6,
-  linesMin: 14, linesMax: 30, lineAlpha: 0.35, lineAlphaBoost: 0.5,
+  linesMin: 14, linesMax: 30, lineAlpha: 0.5, lineAlphaBoost: 0.7,
   vignette: 0.35
 };

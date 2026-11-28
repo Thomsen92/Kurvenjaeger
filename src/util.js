@@ -33,6 +33,7 @@ S.hp = [0, 1, 2, 3].map(i => ({ ch: 0, sk: 0, kt: 0, pk: 0, cs: 0 }));
 S.selCos = 0;
 S.humans = [];
 S.views = null;
+try { S.fx = localStorage.getItem('kj-fx') === '0' ? 0 : 1; } catch (e) { S.fx = 1; }
 try { S.name = localStorage.getItem('kj-name') || ''; } catch (e) { S.name = ''; }
 if (!S.name) S.name = 'Fahrer' + Math.floor(10 + Math.random() * 90);
 S.world = null;

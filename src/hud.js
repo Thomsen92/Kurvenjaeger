@@ -15,6 +15,7 @@ export function updateHud() {
   setTxt('lap', el.lap, 'Runde ' + clamp(Math.floor(Math.max(0, S.player.prog) / N) + 1, 1, LAPS) + ' / ' + LAPS);
   setTxt('time', el.time, fmt(S.state === 'count' ? 0 : S.raceT));
   setTxt('spd', el.spd, String(Math.round(Math.abs(S.player.s) * 1.15)));
+  const spdBox = $('#speed'); spdBox.classList.toggle('fast', S.player.s / S.player.st.max > 0.85); spdBox.classList.toggle('boost', S.player.boost > 0 || !!S.player.nitroOn);
   setTxt('nitro', $('#nitroPct'), Math.round(S.player.nitro) + ' %');
   $('#nitroFill').style.width = S.player.nitro + '%';
   $('#nitroHud').classList.toggle('active', !!S.player.nitroOn);

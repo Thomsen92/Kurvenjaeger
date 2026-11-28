@@ -10,7 +10,7 @@ import { renderPreview } from './preview.js';
 import { renderPodium } from './podium.js';
 import { renderBoss } from './boss-view.js';
 import { updateMarks } from './fx.js';
-import { DRIFT, SPEEDFX } from './tuning.js';
+import { DRIFT, SPEEDFX, DRIFT_CSS } from './tuning.js';
 
 /* ---------- Zeichnen ---------- */
 const camPool = [];
@@ -32,7 +32,7 @@ export function draw(dt) {
     else g.rotation.set(0, -c.a + c.spinAng - (c.air ? 0 : (c.driftAng || 0) * DRIFT.visShare), c.pitch || 0);
     u.body.quaternion.copy(qBody.setFromEuler(bodyEuler.set(clamp(-c.steer * 0.07 * clamp(c.s / 100, 0, 1.2), -0.1, 0.1) + (c.air ? -0.12 : 0) - (c.driftDir || 1) * dK * DRIFT.tilt, 0, 0))).multiply(c.stuntQ);
     u.body.position.y = c.boost > 0 ? 0.6 : 0;
-    for (const w of u.wheels) w.rotation.z -= c.s * dt / 3.6;
+    for (const w of u.wheels) w.rotation.z -= c.s * dt / 3.6 * (1 + 0.6 * clamp(c.s / c.st.max - 0.6, 0, 1));
     for (const w of u.front) w.rotation.y = -c.steer * 0.45;
     u.flame.visible = c.boost > 0 || c.nitroOn; if (u.flame.visible) u.flame.scale.set((c.nitroOn ? 1.5 : 0.8) + Math.random() * 0.5, 1, 1);
     u.driver.rotation.y = -c.steer * 0.5 - (c.driftDir || 1) * dK * 0.3; u.driver.rotation.z = c.boost > 0 ? -0.18 : 0;
@@ -102,10 +102,12 @@ export function splitRects(n) {
 /* Kamera hinter einem Fahrzeug; st = Kamera-Zustand je Spieler */
 function followCam(st, ref, dt, asp, sh) {
   const camera = st.camera;
+  const shk = shakeAmp(ref); if (shk) sh += rand(-1, 1) * shk;
   if (!st.init) { st.a = ref.a; st.init = true; }
   st.a += angDiff(ref.a + clamp((ref.driftAng || 0) * 0.4, -SPEEDFX.driftCam, SPEEDFX.driftCam), st.a) * Math.min(1, dt * 4.5);
   const boostK = ref.boost > 0 ? 1 : 0, spdK = clamp(ref.s / ref.st.max, 0, 1.3);
-  const dist = 84 + spdK * 10 - boostK * 6, h = 36 + spdK * 4, ly = Math.max(ref.y, -40);
+  const nearK = clamp((spdK - SPEEDFX.camStart) / (1.3 - SPEEDFX.camStart), 0, 1);   // bei hohem Tempo rückt die Kamera näher und tiefer
+  const dist = 84 + spdK * 10 - boostK * 6 - nearK * SPEEDFX.camNear, h = 36 + spdK * 4 - nearK * SPEEDFX.camLow, ly = Math.max(ref.y, -40);
   const base = asp < 0.8 ? 72 : asp < 1.2 ? 66 : 60;
   camera.position.set(ref.x - Math.cos(st.a) * dist + sh, h + ly * 0.7 + sh * 0.5, ref.z - Math.sin(st.a) * dist + sh);
   camera.lookAt(ref.x + Math.cos(st.a) * 55, 9 + ly * 0.6, ref.z + Math.sin(st.a) * 55);
@@ -120,7 +122,7 @@ function followCam(st, ref, dt, asp, sh) {
     camera.position.lerp(st.pos, st.lk);
     camera.lookAt(new THREE.Vector3(ref.x + Math.cos(st.a) * 55, 9 + ly * 0.6, ref.z + Math.sin(st.a) * 55).lerp(st.look, st.lk));
   }
-  st.fov += (base + spdK * 7 + boostK * 9 + (ref.nitroBlend || 0) * 5 - st.fov) * Math.min(1, dt * 5); camera.fov = st.fov;
+  st.fov += (base + Math.min(SPEEDFX.fovMax, spdK * SPEEDFX.fovSpeed + boostK * SPEEDFX.fovBoost + (ref.nitroBlend || 0) * SPEEDFX.fovNitro) - st.fov) * Math.min(1, dt * 5); camera.fov = st.fov;
   camera.aspect = asp; camera.updateProjectionMatrix();
 }
 
@@ -135,6 +137,7 @@ export function drawOverlay() {
     for (const b of S.inkBlobs) { ctx.beginPath(); ctx.ellipse(v.x + b.x * v.w, v.oy + b.y * v.h, b.r * v.w, b.r * v.w * 0.8, 0, 0, TAU); ctx.fill(); }
     ctx.restore();
   }
+  if (split) S.humans.forEach((h, i) => speedFx(h, S.views[i])); else speedFx(S.player, { x: 0, oy: 0, w: S.VW, h: S.VH });
   const mx = split ? (S.VW - S.mini.MM) / 2 : S.VW - 16 - 112, my = split ? (S.VH - S.mini.MM) / 2 : 66;
   if (!split || S.humans.length === 2) {
     ctx.drawImage(S.mini.img, mx, my, S.mini.MM, S.mini.MM);
@@ -163,6 +166,54 @@ export function drawOverlay() {
     ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(14,17,24,.85)'; ctx.strokeText(c.remote ? c.name : c.ch.name, x, y);
     ctx.fillStyle = '#fff'; ctx.fillText(c.remote ? c.name : c.ch.name, x, y);
   }
+}
+
+/* Kamerawackeln aus Tempo, Boost und Drift-Stufe 3 (nur mit Effekten an) */
+function shakeAmp(ref) {
+  if (!S.fx || S.state !== 'race') return 0;
+  const spdK = ref.s / ref.st.max;
+  return Math.min(SPEEDFX.shakeMax, (spdK > 0.9 ? SPEEDFX.shakeFast : 0) + (ref.boost > 0 || ref.nitroOn ? SPEEDFX.shakeBoost : 0) + (ref.driftOn && ref.driftLvl >= 3 ? SPEEDFX.shakeLvl3 : 0));
+}
+
+/* Geschwindigkeitslinien, Windpunkte und Vignette je Teilbild. Die Listen sind fest, es entstehen keine neuen Objekte pro Bild. */
+const FX_LINES = Array.from({ length: SPEEDFX.linesMax }, (_, i) => ({ a: (i * 2.399963) % TAU, o: (i * 0.618) % 1, sp: 0.8 + ((i * 0.37) % 1) * 0.9 }));
+const FX_DOTS = Array.from({ length: 24 }, (_, i) => ({ a: (i * 2.399963 + 1) % TAU, o: (i * 0.381) % 1, sp: 1.2 + ((i * 0.53) % 1) * 1.2 }));
+export function speedFx(ref, v) {
+  if (!S.fx || !ref || S.state === 'finish') return;
+  const spd = clamp(ref.s / ref.st.max, 0, 1.3), boost = ref.boost > 0 || !!ref.nitroOn;
+  const k = Math.max(clamp((spd - SPEEDFX.camStart) / 0.5, 0, 1), boost ? 1 : 0), now = performance.now() / 1000;
+  const vig = SPEEDFX.vignette * (clamp((spd - 0.5) / 0.8, 0, 1) * 0.6 + (boost ? 0.4 : 0)), dl = ref.driftOn ? ref.driftLvl | 0 : 0;
+  if (k <= 0 && vig <= 0.01 && !dl) return;
+  const cx = v.x + v.w / 2, cy = v.oy + v.h / 2, R = Math.hypot(v.w, v.h) / 2;
+  ctx.save(); ctx.beginPath(); ctx.rect(v.x, v.oy, v.w, v.h); ctx.clip();
+  if (vig > 0.01) {
+    const g = ctx.createRadialGradient(cx, cy, R * 0.5, cx, cy, R);
+    g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,' + vig.toFixed(3) + ')');
+    ctx.fillStyle = g; ctx.fillRect(v.x, v.oy, v.w, v.h);
+  }
+  if (dl > 0) {
+    const g = ctx.createRadialGradient(cx, cy, R * 0.55, cx, cy, R);
+    g.addColorStop(0, 'rgba(' + DRIFT_CSS[dl] + ',0)'); g.addColorStop(1, 'rgba(' + DRIFT_CSS[dl] + ',0.16)');
+    ctx.fillStyle = g; ctx.fillRect(v.x, v.oy, v.w, v.h);
+  }
+  if (k > 0) {
+    const n = Math.round(SPEEDFX.linesMin + (SPEEDFX.linesMax - SPEEDFX.linesMin) * k), aMax = boost ? SPEEDFX.lineAlphaBoost : SPEEDFX.lineAlpha;
+    ctx.lineCap = 'round'; ctx.lineWidth = 2;
+    for (let i = 0; i < n; i++) {
+      const l = FX_LINES[i], t = (now * l.sp * (0.6 + k) + l.o) % 1, r0 = R * (0.4 + 0.6 * t), len = (40 + 100 * k) * (0.4 + t), ca = Math.cos(l.a), sa = Math.sin(l.a);
+      const la = (0.12 + (aMax - 0.12) * k) * (0.35 + 0.65 * t);
+      ctx.beginPath(); ctx.moveTo(cx + ca * r0, cy + sa * r0); ctx.lineTo(cx + ca * (r0 + len), cy + sa * (r0 + len));
+      ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(10,30,60,' + (la * 0.4).toFixed(3) + ')'; ctx.stroke();   // dunkler Rand, damit die Linien auch auf hellem Boden sichtbar bleiben
+      ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(255,255,255,' + la.toFixed(3) + ')'; ctx.stroke();
+    }
+    ctx.lineWidth = 3;
+    for (let i = 0; i < FX_DOTS.length; i++) {
+      const l = FX_DOTS[i], t = (now * l.sp * (0.6 + k) + l.o) % 1, r0 = R * (0.3 + 0.7 * t), ca = Math.cos(l.a), sa = Math.sin(l.a);
+      ctx.strokeStyle = 'rgba(235,240,255,' + (0.1 + 0.25 * k * t).toFixed(3) + ')';
+      ctx.beginPath(); ctx.moveTo(cx + ca * r0, cy + sa * r0); ctx.lineTo(cx + ca * (r0 + 6 + 10 * k), cy + sa * (r0 + 6 + 10 * k)); ctx.stroke();
+    }
+  }
+  ctx.restore();
 }
 
 /* HUD je Teilbild bei lokalen Mitspielern: Platz, Runde, Item, Tempo */
