@@ -207,12 +207,13 @@ function pageKart(pi) {
   const h = S.hp[pi], ki = M.fc.kt, d0 = KARTS[ki], kOk = kartOk(ki);
   const cards = KARTS.map((d, i) => {
     const ok = kartOk(i), rows = [['Tempo', d.max / 160], ['Antritt', d.acc / 76], ['Lenkung', d.turn / 2.4]];
-    return '<button type="button" class="card' + (ok ? '' : ' locked') + (ki === i ? ' focus' : '') + '" style="--c:' + d.css + '" data-a="kart" data-i="' + i + '" aria-pressed="' + (h.kt === i) + '"><img alt="" src="' + thumb({ pv: 'kart', kt: i, pk: 0 }) + '"><span class="ct"><h3>' + d.name + '<small>' + d.role + '</small></h3><span class="stats">' +
+    return '<button type="button" class="card' + (ok ? '' : ' locked') + (ki === i ? ' focus' : '') + '" style="--c:' + d.css + '" data-a="kart" data-i="' + i + '" aria-pressed="' + (h.kt === i) + '"><img alt="" src="' + thumb({ pv: 'kart', kt: i, pk: 0, drv: CHARS[h.ch].id === 'anna' && i === 0 ? { ch: h.ch, sk: h.sk } : undefined }) + '"><span class="ct"><h3>' + d.name + '<small>' + d.role + '</small></h3><span class="stats">' +
       rows.map(r => '<span class="stat">' + r[0] + '<span class="bar"><i style="width:' + Math.round(clamp(r[1], 0.1, 1) * 100) + '%"></i></span></span>').join('') + '</span></span>' + (ok ? '' : LOCK + '<small class="lt">' + short('kart:' + d.id) + '</small>') + '</button>';
   }).join('');
   const paints = KART_SKINS[d0.id].map((k, i) => {
     const ok = kOk && paintOk(ki, i), id = 'paint:' + d0.id + ':' + i;
-    return '<button type="button" class="tile sm' + (ok ? '' : ' locked') + (M.fc.pk === i ? ' focus' : '') + '" data-a="paint" data-i="' + i + '" aria-pressed="' + (h.kt === ki && h.pk === i) + '"><img alt="" src="' + thumb({ pv: 'kart', kt: ki, pk: i }) + '"><b>' + k[0] + '</b>' + (ok ? '' : LOCK + '<small>' + (kOk ? short(id) : 'Kart') + '</small>') + '</button>';
+    const name = CHARS[h.ch].id === 'anna' && d0.id === 'blitz' && i === 0 ? 'Anna-Edition' : k[0];
+    return '<button type="button" class="tile sm' + (ok ? '' : ' locked') + (M.fc.pk === i ? ' focus' : '') + '" data-a="paint" data-i="' + i + '" aria-pressed="' + (h.kt === ki && h.pk === i) + '"><img alt="" src="' + thumb({ pv: 'kart', kt: ki, pk: i, drv: name === 'Anna-Edition' ? { ch: h.ch, sk: h.sk } : undefined }) + '"><b>' + name + '</b>' + (ok ? '' : LOCK + '<small>' + (kOk ? short(id) : 'Kart') + '</small>') + '</button>';
   }).join('');
   const coss = [['Kein Schmuck', 0]].concat(COSMETICS.map((c, i) => [c.name, i + 1])).map(([nm, k]) => {
     const ok = cosOk(k);
@@ -238,7 +239,8 @@ function pageSum() {
   let rows = '';
   for (let i = 0; i < n; i++) {
     const h = S.hp[i], c = CHARS[h.ch], k = KARTS[h.kt];
-    rows += '<div class="srow"><div class="si"><img alt="" src="' + thumb({ pv: 'char', ch: h.ch, sk: h.sk }) + '"><img alt="" src="' + thumb({ pv: 'kart', kt: h.kt, pk: h.pk }) + '"></div><div class="st"><small>' + (n > 1 ? 'Spieler ' + (i + 1) : 'Dein Fahrer') + '</small><b>' + c.name + ' · ' + k.name + '</b><span>Skin ' + CHAR_SKINS[c.id][h.sk][0] + ' · Lack ' + KART_SKINS[k.id][h.pk][0] + '</span></div><button type="button" class="lnk" data-a="goto" data-s="char" data-p="' + i + '">Ändern</button></div>';
+    const paintName = c.id === 'anna' && k.id === 'blitz' && h.pk === 0 ? 'Anna-Edition' : KART_SKINS[k.id][h.pk][0];
+    rows += '<div class="srow"><div class="si"><img alt="" src="' + thumb({ pv: 'char', ch: h.ch, sk: h.sk }) + '"><img alt="" src="' + thumb({ pv: 'kart', kt: h.kt, pk: h.pk, drv: paintName === 'Anna-Edition' ? { ch: h.ch, sk: h.sk } : undefined }) + '"></div><div class="st"><small>' + (n > 1 ? 'Spieler ' + (i + 1) : 'Dein Fahrer') + '</small><b>' + c.name + ' · ' + k.name + '</b><span>Skin ' + CHAR_SKINS[c.id][h.sk][0] + ' · Lack ' + paintName + '</span></div><button type="button" class="lnk" data-a="goto" data-s="char" data-p="' + i + '">Ändern</button></div>';
   }
   const mode = S.mode === 'boss' ? 'Boss-Rennen' : S.mode === 'mp' ? 'Mehrspieler' : S.mode === 'trial' ? 'Zeitrennen' : 'Lokales Spiel';
   let opp;

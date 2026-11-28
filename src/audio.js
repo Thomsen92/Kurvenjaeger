@@ -1,6 +1,8 @@
+import { engineTone } from './engine-tone.js';
+
 /* Ton (synthetisiert mit WebAudio, keine Dateien) */
 export const sfx = (() => {
-  let ac = null, master = null, dry = null, rev = null, nbuf = null, muted = false;
+  let ac = null, master = null, dry = null, rev = null, nbuf = null, muted = false, motor = null;
   const last = {};
   try { muted = localStorage.getItem('kj-mute') === '1'; } catch (e) {}
   const VOL = 0.55;
@@ -120,12 +122,30 @@ export const sfx = (() => {
     init(); if (!ac) return;
     mBar = 0; mNext = ac.currentTime + 0.1; musicTick(); mTimer = setInterval(musicTick, 120);
   }
+  function ensureMotor() {
+    if (motor || !ac) return;
+    const low = ac.createOscillator(), high = ac.createOscillator(), overtone = ac.createGain(), filter = ac.createBiquadFilter(), level = ac.createGain();
+    low.type = 'sawtooth'; high.type = 'triangle'; overtone.gain.value = 0.34;
+    filter.type = 'lowpass'; filter.Q.value = 1.1; filter.frequency.value = 260; level.gain.value = 0;
+    low.connect(filter); high.connect(overtone); overtone.connect(filter); filter.connect(level); level.connect(dry);
+    low.start(); high.start();
+    motor = { low, high, filter, level };
+  }
+  function engine(speed, active, boosted) {
+    if (!ac || (!motor && !active)) return;
+    ensureMotor();
+    const t = ac.currentTime, tone = engineTone(speed, active, boosted);
+    motor.low.frequency.setTargetAtTime(tone.frequency, t, 0.09);
+    motor.high.frequency.setTargetAtTime(tone.frequency * 2.02, t, 0.09);
+    motor.filter.frequency.setTargetAtTime(tone.cutoff, t, 0.12);
+    motor.level.gain.setTargetAtTime(tone.volume, t, active ? 0.13 : 0.08);
+  }
   const CD = { bump: 220, land: 150, boost: 450, ramp: 350, pad: 300, spin: 400, hit: 200, fall: 600, tick: 0 };
   return {
     init, music, muted: () => muted, running: () => !!ac && ac.state === 'running',
     play: (n, a) => { try { const now = Date.now(); if (now - (last[n] || 0) < (CD[n] === undefined ? 80 : CD[n])) return; last[n] = now; if (A[n]) A[n](a); } catch (e) {} },
     beep: n => { try { A.beep(n); } catch (e) {} },
     set: m => { muted = m; try { localStorage.setItem('kj-mute', m ? '1' : '0'); } catch (e) {} if (master) master.gain.value = m ? 0 : VOL; },
-    engine: () => {}
+    engine
   };
 })();

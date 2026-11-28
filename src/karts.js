@@ -36,9 +36,10 @@ export function wheelGeos(R) {
   return (wheelG[R] = w);
 }
 
-export function makeKart(def, pk) {
+export function makeKart(def, pk, annaEdition = false) {
   const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
-  const PK = KART_SKINS[def.id][pk || 0], col = PK[1], col2 = PK[2], pat = PK[3];
+  annaEdition = annaEdition && def.id === 'blitz' && !pk;
+  const PK = KART_SKINS[def.id][pk || 0], col = annaEdition ? 0xa978db : PK[1], col2 = annaEdition ? 0xff7aab : PK[2], pat = PK[3];
   const paint = gloss(col), acc = gloss(col2);
   const add = (geo, mat, x, y, z, rx, ry, rz) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); if (rx || ry || rz) m.rotation.set(rx || 0, ry || 0, rz || 0); body.add(m); return m; };
   const sph = (mat, x, y, z, sx, sy, sz) => { const m = add(sphereG, mat, x, y, z); m.scale.set(sx, sy, sz); return m; };
@@ -103,6 +104,22 @@ export function makeKart(def, pk) {
   } else if (def.id === 'ente') {
     sph(acc, 18, 7, 0, 6, 1.6, 6);
     for (const s of [-1, 1]) sph(paint, -9, 13, s * 7, 7, 2, 4);
+  }
+  if (annaEdition) {
+    const lilac = gloss(0xd4b5f5), pink = gloss(0xff84af), pale = gloss(0xffd4e8), glow = bas(0xfff3cf, { emissive: 0xffa55c });
+    /* Breite, weiche Front mit V-Muster, Augen-Scheinwerfern und geschwungenem Heck. */
+    sph(lilac, 9.5, 8.4, 0, 8.5, 1.45, 5.4);
+    for (const s of [-1, 1]) {
+      const v = add(sup(10, 0.6, 1.7, 2.5), pink, 11, 9.8, s * 2.7);
+      v.rotation.y = s * 0.35;
+      sph(pale, 15.2, 7.6, s * 4.4, 3.2, 0.8, 1.55);
+      sph(glow, 17.4, 7.5, s * 4.4, 1.6, 0.65, 1.15);
+      const fin = sph(pink, -13.8, 15.3, s * 7.9, 5.5, 1.1, 2.2);
+      fin.rotation.x = s * 0.27;
+      sph(lilac, -13.2, 12.4, s * 6.1, 5.6, 1.1, 2.4);
+    }
+    add(sup(4.4, 1.3, 14.5, 2.8), pink, -15.2, 15.2, 0);
+    sph(pink, 19.2, 3.6, 0, 2.2, 0.7, 6.2);
   }
   /* Muster */
   const hy = hull.y, hh = hull.H, hx0 = hull.x || 0;
@@ -185,18 +202,43 @@ export function makeDriver(ch, k) {
     add(new THREE.CylinderGeometry(0.9, 1.1, 4.2, 8), lam(0x2f8f3a), 0, 9.8, 0);
     for (const d of [1, -1]) g.add(badge('T', C2, 3.3, 6.2, 5.6, 0.7, d));
   } else if (ch.id === 'anna') {
-    /* Anna: blond, langer Pferdeschwanz */
-    const hair = lam(C1);
-    add(S, skin, 0, 0, 0, 6.5, 6.4, 6.3);
-    add(S, hair, -1.4, 1.1, 0, 7.2, 7, 7.3);
-    add(S, hair, 2.8, 5.2, 0, 4.4, 2.4, 6.8);
-    add(S, lam(C2), -7, 2.4, 0, 1.2);
-    add(S, hair, -9.6, 0.6, 0, 3.6, 2.4, 2.4);
-    add(S, hair, -12.6, -1.8, 0, 3.4, 2.2, 2.1);
-    add(S, hair, -15.2, -4.4, 0, 2.6, 1.9, 1.8);
-    for (const s of [-1, 1]) { eye(5.6, 1, s * 2.5, 1.5); add(S, lam(0xff9fb4), 5.4, -1.8, s * 4.2, 1.1, 0.8, 0.8); }
-    add(S, nose, 6.4, -0.8, 0, 0.9);
-    add(box(0.8, 0.5, 3.2), lam(0xd0485a), 6, -3, 0);
+    /* Größerer Kopf, hochgebundener Pferdeschwanz und Fliegerbrille nach Konzeptskizze. */
+    const hair = lam(C1), lightHair = lam(0xffe474), shadow = lam(0xc97837), violet = gloss(C2), lens = gloss(0x96d6ff, { transparent: true, opacity: 0.82 });
+    add(S, hair, -0.8, 1.2, 0, 8.3, 8.2, 7.9);
+    add(S, skin, 2.3, -0.4, 0, 7.1, 6.8, 6.6);
+    add(S, hair, 2.6, 5.8, 0, 7.3, 3.3, 6.8);
+    for (const s of [-1, 1]) {
+      add(S, hair, -0.2, 6.2, s * 5.3, 4.3, 3.5, 2.5);
+      add(S, eyeW, 8.1, 0.6, s * 2.65, 2.35, 2.65, 2.15);
+      add(S, eyeB, 9.8, 0.75, s * 2.55, 1.08, 1.5, 1.08);
+      add(S, bas(0xffffff), 10.7, 1.45, s * 2.6, 0.45);
+      add(S, lam(0xffa4b8), 7.6, -2.3, s * 4.75, 1.2, 0.65, 0.9);
+      const ring = add(new THREE.TorusGeometry(2.8, 0.82, 8, 24), violet, 9.15, 6.7, s * 3.35);
+      ring.rotation.y = Math.PI / 2;
+      add(S, lens, 9.25, 6.7, s * 3.35, 0.65, 2.45, 2.45);
+      add(S, bas(0xffffff), 9.85, 7.5, s * 4.1, 0.45, 0.7, 0.7);
+      add(S, lam(0xffffff), 5.7, -8.4, s * 4.5, 2.4, 1.7, 2.1);
+    }
+    add(S, violet, 8.6, 6.7, 0, 0.85, 0.85, 2.6);
+    const strap = add(new THREE.TorusGeometry(7.55, 0.78, 8, 36), violet, -0.9, 5.7, 0);
+    strap.rotation.x = Math.PI / 2;
+    /* Kurzer seitlicher Zopf: eine Form mit drei sichtbar getrennten Spitzen. */
+    add(S, hair, -7.4, 6.8, 3.2, 3.2, 3.1, 3.4);
+    add(S, violet, -9.1, 7.0, 4.6, 1.15, 2.3, 2.1);
+    const tuft = add(S, hair, -11.4, 8.1, 6.4, 4.3, 3.4, 3.25); tuft.rotation.z = -0.3;
+    const curl = add(S, hair, -13.2, 6.6, 7.8, 2.7, 2.45, 2.55); curl.rotation.z = -0.5;
+    for (const [x, y, z, angle] of [[-13.6, 4.4, 6.3, 0.42], [-14.2, 4.1, 8.2, 0.57], [-13.0, 4.8, 9.6, 0.27]]) {
+      const tip = add(new THREE.ConeGeometry(1.15, 4.5, 8), hair, x, y, z);
+      tip.rotation.z = Math.PI - angle;
+    }
+    const glint = add(S, lightHair, -11.3, 10.45, 8.4, 2.8, 0.65, 0.75); glint.rotation.z = -0.25;
+    const groove = add(S, shadow, -12.7, 6.4, 9.9, 1.25, 0.48, 0.52); groove.rotation.z = -0.6;
+    for (const [x, y, z, tilt] of [[-15.3, 9.1, 5.1, -0.25], [-15.4, 7.1, 7.5, -0.55]]) {
+      const strand = add(S, shadow, x, y, z, 0.42, 1.5, 0.44); strand.rotation.z = tilt;
+      const gleam = add(S, lightHair, x - 0.25, y + 0.6, z + 0.85, 0.4, 0.9, 0.38); gleam.rotation.z = tilt;
+    }
+    add(S, nose, 9.2, -1.55, 0, 1.05, 0.85, 0.9);
+    add(S, lam(0xb84361), 8.7, -3.9, 0, 0.6, 0.9, 2.4);
   } else if (ch.id === 'flavio') {
     /* Flavio: Schnauzer und Schirmmütze */
     const cap = lam(C1);
@@ -264,7 +306,7 @@ function addCosmetic(body, cs) {
   body.add(g);
 }
 export function makeCarMesh(kart, ch, sk, pk, cs) {
-  const g = makeKart(kart, pk), d = makeDriver(ch, sk);
+  const g = makeKart(kart, pk, ch.id === 'anna'), d = makeDriver(ch, sk);
   g.userData.body.add(d); g.userData.driver = d;
   if (cs > 0 && cs <= 6) addCosmetic(g.userData.body, cs | 0);
   return g;
