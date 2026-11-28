@@ -14,6 +14,7 @@ import { banner } from './input.js';
 import { renderMenu, jumpTo } from './menu.js';
 import { grantRewards, grantBossVictory } from './save.js';
 import { prepareRewards, hideRewards } from './rewards.js';
+import { resetMarks } from './fx.js';
 
 /* ---------- Spielfluss ---------- */
 export function resetBoxes() {
@@ -26,7 +27,7 @@ export function startRace() {
   if (mp.pending) { const pen = mp.pending; mp.pending = null; S.bossMode = !!pen.boss; mpBuildCars(pen); } else { mp.active = false; S.bossMode = S.mode === 'boss'; resetRace(); }
   initBoss();
   S.bossDamage = amount => attackBoss(amount, mp.active && !mpIsHost() ? d => mpFx(d) : null);
-  resetBoxes(); dynReset();
+  resetBoxes(); dynReset(); resetMarks();
   S.state = 'count'; S.countT = 3.6; S.lastCount = -1; S.finishExtra = 0;
   podiumStop(); $('#menu').hidden = true; $('#over').hidden = true; hideRewards();
   const split = S.humans.length > 1;

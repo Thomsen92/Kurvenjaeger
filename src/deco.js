@@ -273,7 +273,8 @@ export const snd = (n, a) => sfx.play(n, a);
 /* Zustandswechsel des Spielers in Töne übersetzen */
 export const aud = { tickT: 0, tickN: 0, item: false, boost: 0, air: false, hop: false, chute: false, fall: false, spin: 0, lap: 0, fin: false, freeze: 0, state: '' };
 export function audioTick() {
-  const p = S.player; if (!p || S.state === 'menu') { sfx.engine(0, false); return; }
+  const p = S.player; if (!p || S.state === 'menu') { sfx.engine(0, false); sfx.loops(0, 0); return; }
+  sfx.loops(p.driftOn && !p.air ? Math.min(1, Math.abs(p.driftAng) / 0.4) : 0, 0);
   sfx.engine(clamp(p.s / p.st.max, 0, 1.3), S.state === 'count' || S.state === 'race' || S.state === 'finish', p.boost > 0 || p.nitroOn);
   if (p.roll > 0) { const nw = Date.now(); if (nw - aud.tickT > 70) { aud.tickT = nw; snd('tick', aud.tickN++); } }
   if (p.item && !aud.item) snd('reveal'); aud.item = !!p.item;

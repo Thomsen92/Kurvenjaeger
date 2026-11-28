@@ -9,6 +9,8 @@ import { sorted } from './physics.js';
 import { renderPreview } from './preview.js';
 import { renderPodium } from './podium.js';
 import { renderBoss } from './boss-view.js';
+import { updateMarks } from './fx.js';
+import { DRIFT, SPEEDFX } from './tuning.js';
 
 /* ---------- Zeichnen ---------- */
 const camPool = [];
@@ -23,27 +25,30 @@ export function draw(dt) {
   if (!S.bossMode) renderBoss(dt, null);
   for (const c of S.cars) {
     const u = c.mesh.userData, g = c.mesh;
-    g.position.set(c.x, c.y, c.z);
+    const hopK = c.driftHop > 0 ? Math.sin((1 - c.driftHop / DRIFT.hopT) * Math.PI) * DRIFT.hopH : 0;
+    g.position.set(c.x, c.y + hopK, c.z);
+    const dK = c.air || c.loop ? 0 : Math.min(1, Math.abs(c.driftAng || 0) / DRIFT.angBase);
     if (c.loop) g.quaternion.setFromAxisAngle(Y_AXIS, -S.world.pts[S.world.loop.i0].ang).multiply(qPitch.setFromAxisAngle(Z_AXIS, c.pitch)).multiply(qYaw.setFromAxisAngle(Y_AXIS, -c.loop.psi + c.spinAng));
-    else g.rotation.set(0, -c.a + c.spinAng, c.pitch || 0);
-    u.body.quaternion.copy(qBody.setFromEuler(bodyEuler.set(clamp(-c.steer * 0.07 * clamp(c.s / 100, 0, 1.2), -0.1, 0.1) + (c.air ? -0.12 : 0), 0, 0))).multiply(c.stuntQ);
+    else g.rotation.set(0, -c.a + c.spinAng - (c.air ? 0 : (c.driftAng || 0) * DRIFT.visShare), c.pitch || 0);
+    u.body.quaternion.copy(qBody.setFromEuler(bodyEuler.set(clamp(-c.steer * 0.07 * clamp(c.s / 100, 0, 1.2), -0.1, 0.1) + (c.air ? -0.12 : 0) - (c.driftDir || 1) * dK * DRIFT.tilt, 0, 0))).multiply(c.stuntQ);
     u.body.position.y = c.boost > 0 ? 0.6 : 0;
     for (const w of u.wheels) w.rotation.z -= c.s * dt / 3.6;
     for (const w of u.front) w.rotation.y = -c.steer * 0.45;
     u.flame.visible = c.boost > 0 || c.nitroOn; if (u.flame.visible) u.flame.scale.set((c.nitroOn ? 1.5 : 0.8) + Math.random() * 0.5, 1, 1);
-    u.driver.rotation.y = -c.steer * 0.5; u.driver.rotation.z = c.boost > 0 ? -0.18 : 0;
+    u.driver.rotation.y = -c.steer * 0.5 - (c.driftDir || 1) * dK * 0.3; u.driver.rotation.z = c.boost > 0 ? -0.18 : 0;
     u.chute.visible = c.chute && c.air; if (u.chute.visible) { c.chuteT = Math.min(1, c.chuteT + dt * 4); u.chute.scale.setScalar(0.2 + 0.8 * c.chuteT); u.chute.rotation.z = Math.sin(now / 260) * 0.08; } else c.chuteT = 0;
     u.ice.visible = c.freeze > 0;
     u.shield.visible = c.shield > 0 && (c.shield > 2 || Math.floor(now / 120) % 2 === 0);
     u.blob.visible = c.onPlat && !c.fall; u.blob.position.y = 0.6 - c.y; u.blob.scale.set(1.15 * (1 - Math.min(0.5, c.y / 60)), 0.9 * (1 - Math.min(0.5, c.y / 60)), 1);
     g.visible = c.inv <= 0 || Math.floor(now / 90) % 2 === 0 || c.spin > 0;
   }
+  updateMarks(dt);
   for (const h of S.world.spinners) h.rotation.x += dt * 1.3;
   for (const j of S.world.jumps) { if (j.anim > 0) j.anim -= dt; const k = j.anim > 0 ? Math.sin(j.anim / 0.45 * Math.PI) : 0; j.mesh.userData.top.position.y = 3.6 + k * 2.2; j.mesh.userData.arrow.position.y = 5 + k * 3; j.mesh.userData.arrow.rotation.y += dt * 1.6; }
   for (const b of S.world.boxes) if (b.mesh.visible) { b.mesh.position.y = 11 + Math.sin(now / 280 + b.x) * 2.2; b.mesh.rotation.y = now / 700; b.mesh.rotation.x = now / 1100; }
   for (const b of S.world.bossItems || []) { b.mesh.visible = !!S.bossMode; if (b.mesh.visible) { b.mesh.rotation.y += dt * 1.2; b.mesh.position.y = 12 + Math.sin(now / 260 + b.id) * 2; } }
   for (const station of S.world.nitroStations || []) station.mesh.rotation.y += dt * 0.3;
-  for (const p of puffs) { if (p.life > 0) { p.life -= dt; const t = 1 - p.life / p.max; p.m.scale.setScalar(2.5 + t * 8); p.m.position.y += dt * p.rise; p.m.material.opacity = Math.max(0, 0.55 * (1 - t)); if (p.life <= 0) p.m.visible = false; } }
+  for (const p of puffs) { if (p.life > 0) { p.life -= dt; const t = 1 - p.life / p.max; p.m.scale.setScalar((2.5 + t * 8) * (p.size || 1)); p.m.position.y += dt * p.rise; p.m.material.opacity = Math.max(0, 0.55 * (1 - t)); if (p.life <= 0) p.m.visible = false; } }
 
 
   const split = S.humans.length > 1 && S.state !== 'menu';
@@ -98,7 +103,7 @@ export function splitRects(n) {
 function followCam(st, ref, dt, asp, sh) {
   const camera = st.camera;
   if (!st.init) { st.a = ref.a; st.init = true; }
-  st.a += angDiff(ref.a, st.a) * Math.min(1, dt * 4.5);
+  st.a += angDiff(ref.a + clamp((ref.driftAng || 0) * 0.4, -SPEEDFX.driftCam, SPEEDFX.driftCam), st.a) * Math.min(1, dt * 4.5);
   const boostK = ref.boost > 0 ? 1 : 0, spdK = clamp(ref.s / ref.st.max, 0, 1.3);
   const dist = 84 + spdK * 10 - boostK * 6, h = 36 + spdK * 4, ly = Math.max(ref.y, -40);
   const base = asp < 0.8 ? 72 : asp < 1.2 ? 66 : 60;

@@ -8,6 +8,8 @@ import { stats, placeCar, resetRace, locate } from './cars.js';
 import { hit, freezeCar } from './items.js';
 import { startRace } from './flow.js';
 import { joinRoomP2P } from './room.js';
+import { stepRemoteDrift } from './drift.js';
+import { driftFx } from './fx.js';
 import { dynRemoteBreak } from './dynamic.js';
 import { damageBoss } from './boss-logic.js';
 
@@ -104,7 +106,7 @@ export function mpRemote(c, dt) {
   const fl = r.fl | 0;
   c.s = r.s || 0; c.steer = r.st || 0; if (typeof r.p === 'number') c.prog = r.p; c.lap = Math.max(0, Math.floor(c.prog / N));
   c.air = !!(fl & 1); c.chute = !!(fl & 2); c.feather = !!(fl & 4); c.boost = fl & 8 ? 1 : 0; c.fall = !!(fl & 16); c.shield = fl & 32 ? 9 : 0; c.freeze = fl & 64 ? 1 : 0; c.spin = fl & 128 ? 1 : 0;
-  c.onPlat = !c.fall && !(fl & 256); c.nitroOn = !!(fl & 512); c.pitch = r.pt || 0; c.inv = 0; c.spinAng = c.spin > 0 ? c.spinAng + dt * 11 : 0;
+  c.onPlat = !c.fall && !(fl & 256); c.nitroOn = !!(fl & 512); stepRemoteDrift(c, dt, !!(fl & 1024) && !c.air, (fl >> 11) & 3); driftFx(c, dt); c.pitch = r.pt || 0; c.inv = 0; c.spinAng = c.spin > 0 ? c.spinAng + dt * 11 : 0;
   if (Array.isArray(r.q) && r.q.length === 4) {
     const q = new THREE.Quaternion(...r.q.map(v => v / 127)).normalize();
     c.stuntQ.slerp(q, k);
@@ -116,7 +118,7 @@ export function mpSend(dt) {
   if (!mp.active || !mp.nr || !S.player) return;
   mp.acc += dt; if (mp.acc < 0.066) return; mp.acc = 0;
   const p = S.player, f1 = v => Math.round(v * 10) / 10;
-  const fl = (p.air ? 1 : 0) | (p.chute ? 2 : 0) | (p.feather ? 4 : 0) | (p.boost > 0 ? 8 : 0) | (p.fall ? 16 : 0) | (p.shield > 0 ? 32 : 0) | (p.freeze > 0 ? 64 : 0) | (p.spin > 0 ? 128 : 0) | (p.loop ? 256 : 0) | (p.nitroOn ? 512 : 0);
+  const fl = (p.air ? 1 : 0) | (p.chute ? 2 : 0) | (p.feather ? 4 : 0) | (p.boost > 0 ? 8 : 0) | (p.fall ? 16 : 0) | (p.shield > 0 ? 32 : 0) | (p.freeze > 0 ? 64 : 0) | (p.spin > 0 ? 128 : 0) | (p.loop ? 256 : 0) | (p.nitroOn ? 512 : 0) | (p.driftOn ? 1024 : 0) | ((p.driftLvl | 0) << 11);
   const q = p.stuntQ;
   const bs = S.bossMode && mpIsHost() && S.boss ? { hp: S.boss.hp, state: S.boss.state, timer: f1(S.boss.timer), seq: S.boss.seq, angry: S.boss.angry, attack: S.boss.attack, loss: !!S.bossLoss } : undefined;
   mp.nr.presence({ x: f1(p.x), z: f1(p.z), a: Math.round(p.a * 100) / 100, y: f1(p.y), s: Math.round(p.s), st: Math.round(p.steer * 100) / 100, pt: Math.round(p.pitch * 100) / 100, p: f1(p.prog), f: p.finished ? Math.round(p.finishT * 100) / 100 : 0, fl, q: [q.x, q.y, q.z, q.w].map(v => Math.round(v * 127)), bs, dc: S.world.dyn ? Math.round(S.world.dyn.t * 100) / 100 : 0 }).catch(() => {});

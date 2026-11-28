@@ -12,6 +12,9 @@ import { dynCar } from './dynamic.js';
 import { banner, readInput } from './input.js';
 import { tickNitro, awardNitro, driftNitro } from './nitro.js';
 import { stepStunts, landStunts } from './stunts.js';
+import { stepDrift, abortDrift, driftTurnMul } from './drift.js';
+import { driftFx } from './fx.js';
+import { DRIFT as DT } from './tuning.js';
 const STUNT_UP = new THREE.Vector3(1, 0, 0), STUNT_ID = new THREE.Quaternion();
 
 /* ---------- Fahrphysik ---------- */
@@ -73,18 +76,28 @@ function stepLoop(c, dt) {
   c.prog = l.prog0 + L.m * l.phi / TAU;
 }
 
+/* Ereignisse des Drift-Zustands: Töne, Vibration, Boost und Nitro-Gutschrift */
+function onDriftEvent(c, r) {
+  if (r.ev === 'level') { if (c === S.player) { snd('driftLvl', r.lvl); vib(15); } }
+  else if (r.ev === 'boost') {
+    c.boost = Math.max(c.boost, r.boost); c.driftN = (c.driftN | 0) + 1;
+    if (c === S.player) banner('Drift-Boost!', 'Stufe ' + r.lvl, 'show');
+    driftNitro(c, r.dur);
+  }
+}
+
 export function stepCar(c, dt) {
   const d = c.st, pts = S.world.pts;
   c.inv = Math.max(0, c.inv - dt); c.ink = Math.max(0, c.ink - dt); c.slow = Math.max(0, c.slow - dt); c.shield = Math.max(0, c.shield - dt);
   c.boost = Math.max(0, c.boost - dt); c.padCd -= dt; c.gapCd -= dt; c.jumpCd -= dt;
   if (c.roll > 0) { c.roll -= dt; if (c.roll <= 0) { c.item = c.pending; c.itemT = rand(0.8, 2.6); } }
   if (c.fall) {
-    tickNitro(c, dt, false);
+    abortDrift(c); tickNitro(c, dt, false);
     c.vy -= 520 * dt; c.y += c.vy * dt; c.x += c.vx * dt; c.z += c.vz * dt; c.spinAng += dt * 7; if (c.pitch) c.pitch += dt * 2.5; locate(c);
     if (c.y < -320) respawn(c);
     return;
   }
-  if (c.loop) { tickNitro(c, dt, false); stepLoop(c, dt); return; }
+  if (c.loop) { abortDrift(c); tickNitro(c, dt, false); stepLoop(c, dt); return; }
   const auto = !c.isPlayer || c.finished;
   let steerT = 0, brake = false, nitro = false;
   if (auto) steerT = aiControl(c, dt);
@@ -102,6 +115,9 @@ export function stepCar(c, dt) {
   if (!air) c.stuntQ.slerp(STUNT_ID, Math.min(1, dt * 5));
   const onGrass = !air && Math.abs(c.lat) > ROAD_HALF + CURB;
   const boosting = c.boost > 0;
+  if (!auto) { const dr = stepDrift(c, dt, { brake, onGrass, air, ok: c.spin <= 0 && c.freeze <= 0 }); if (dr) onDriftEvent(c, dr); }
+  else if (c.driftOn) abortDrift(c);
+  driftFx(c, dt);
   let pT = 1, pA = 1, pG = 1;
   if (!air) for (const q of S.world.puddles) {
     const dx = c.x - q.x, dz = c.z - q.z;
@@ -114,23 +130,26 @@ export function stepCar(c, dt) {
   let target = d.max * c.speedMul * (boosting ? 1.3 : 1) * (1 + c.nitroBlend * 0.32) * (onGrass ? 0.5 : 1) * (c.slow > 0 ? 0.55 : 1) * pT;
   if (!air) {
     if (c.spin > 0) c.s = Math.max(0, c.s * Math.pow(0.12, dt));
-    else if (brake) c.s = Math.max(-25, c.s - (Math.abs(c.steer) > 0.35 && c.s > 50 ? 25 : 130) * dt);
-    else if (c.s < target) c.s = Math.min(target, c.s + d.acc * (boosting ? 2.6 : 1) * (1 + c.nitroBlend * 1.25) * (onGrass ? 0.7 : 1) * pA * dt);
-    else c.s = Math.max(target, c.s - (onGrass ? 80 : 35) * dt);
+    else if (brake && !c.driftOn) c.s = Math.max(-25, c.s - (Math.abs(c.steer) > 0.35 && c.s > 50 ? 25 : 130) * dt);
+    else {
+      /* Im Drift bleibt das Tempo fast erhalten (kein Bremsen, höchstens DT.bleed pro Sekunde Verlust) */
+      const tg = c.driftOn ? target * DT.speedFrac : target;
+      if (c.s < tg) c.s = Math.min(tg, c.s + d.acc * (boosting ? 2.6 : 1) * (1 + c.nitroBlend * 1.25) * (onGrass ? 0.7 : 1) * pA * dt);
+      else c.s = Math.max(tg, c.s - (onGrass ? 80 : c.driftOn ? DT.bleed : 35) * dt);
+    }
   }
-  // Drift-Boost
-  if (!auto) {
-    if (brake && Math.abs(c.steer) > 0.4 && c.s > 70 && !air) { c.drift += dt; if (Math.random() < dt * 25) spawnPuff(c.x - Math.cos(c.a) * 10, 2, c.z - Math.sin(c.a) * 10, c.drift > 0.8 ? 0xffb347 : 0xe8e8e8, 0.35, 3); }
-    else if (c.drift > 0) { if (c.drift > 0.8) { c.boost = Math.max(c.boost, Math.min(1.5, 0.5 + c.drift * 0.5)); c.driftN = (c.driftN | 0) + 1; if (c === S.player) banner('Drift-Boost!', '', 'show'); } driftNitro(c, c.drift); c.drift = 0; }
-  }
+  // Drift: siehe stepDrift (drift.js) weiter oben
   const sr = clamp(c.s / d.max, -0.3, 1.2);
-  const turnRate = d.turn * clamp(Math.abs(c.s) / 40, 0, 1) * (1 - 0.28 * Math.max(0, sr)) * (brake ? 1.25 : 1) * (air ? (c.chute ? 0.75 : 0.3) : 1);
+  const turnRate = d.turn * clamp(Math.abs(c.s) / 40, 0, 1) * (1 - 0.28 * Math.max(0, sr)) * (c.driftOn ? driftTurnMul(c) : brake ? 1.25 : 1) * (air ? (c.chute ? 0.75 : 0.3) : 1);
   c.a += c.steer * turnRate * dt * (c.s >= 0 ? 1 : -1);
   const fx = Math.cos(c.a), fz = Math.sin(c.a);
   {
-    const grip = air ? (c.chute ? 2.4 : 0.8) : d.grip * (onGrass ? 0.6 : 1) * (brake ? 0.5 : 1) * (boosting ? 1.2 : 1) * pG;
+    const grip = air ? (c.chute ? 2.4 : 0.8) : d.grip * (onGrass ? 0.6 : 1) * (c.driftOn ? DT.gripMul : brake ? 0.5 : 1) * (boosting ? 1.2 : 1) * pG;
     const k = 1 - Math.exp(-grip * dt);
-    c.vx += (fx * c.s - c.vx) * k; c.vz += (fz * c.s - c.vz) * k;
+    /* Im Drift rutscht die Fahrtrichtung um einen Teil des Driftwinkels nach außen, die Nase zeigt (siehe draw.js) weiter hinein */
+    let tx = fx, tz = fz;
+    if (!air && Math.abs(c.driftAng) > 0.002) { const va = c.a - c.driftAng * DT.velShare; tx = Math.cos(va); tz = Math.sin(va); }
+    c.vx += (tx * c.s - c.vx) * k; c.vz += (tz * c.s - c.vz) * k;
   }
   c.x += c.vx * dt; c.z += c.vz * dt;
   locate(c);

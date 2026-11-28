@@ -58,6 +58,7 @@ export const sfx = (() => {
     beep: n => { if (n >= 1) { bell(A4, 0.35, 0.16, { r: 2, i: 1.2, w: 0.3 }); } else { run([C5, E5, G5, C6], 0.02, 0.9, 0.14, { r: 2, i: 1 }); bell(C7, 0.8, 0.07, { w: 0.6 }); } },
     /* Item-Wuerfel: weiche Pop-Ticks beim Rollen, dann ein glaenzendes Ding */
     tick: n => bell([C6, D6, E6, G6, A6][(n || 0) % 5], 0.12, 0.08, { r: 2, i: 0.8, w: 0.2 }),
+    driftLvl: n => bell([E6, G6, C7][Math.max(0, Math.min(2, (n | 0) - 1))], 0.28, 0.1, { r: 2, i: 1, w: 0.4 }),
     reveal: () => { bell(G6, 0.5, 0.12); bell(C7, 0.7, 0.1, { d: 0.06 }); },
     pickup: () => run([C6, E6, G6], 0.04, 0.4, 0.09),
     banana: () => { sine(900, 380, 0.09, 0.2, { w: 0.1 }); sine(500, 220, 0.14, 0.12, { d: 0.04, w: 0.1 }); },
@@ -140,12 +141,26 @@ export const sfx = (() => {
     motor.filter.frequency.setTargetAtTime(tone.cutoff, t, 0.12);
     motor.level.gain.setTargetAtTime(tone.volume, t, active ? 0.13 : 0.08);
   }
+  /* Dauerhafte Geräusche: Reifenquietschen (Drift) und Fahrtwind, nur Lautstärke und Filter werden nachgeführt */
+  let loops = null;
+  function ensureLoops() {
+    if (loops || !ac) return;
+    const mk = (type, f, q) => { const s = ac.createBufferSource(); s.buffer = nbuf; s.loop = true; const fl = ac.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const g = ac.createGain(); g.gain.value = 0; s.connect(fl); fl.connect(g); g.connect(dry); s.start(); return { fl, g }; };
+    loops = { sq: mk('bandpass', 2100, 4), wind: mk('highpass', 700, 0.7) };
+  }
+  function loopSet(squeal, wind) {
+    if (!ac || (!loops && !(squeal > 0 || wind > 0))) return;
+    ensureLoops(); if (!loops) return;
+    const t = ac.currentTime;
+    loops.sq.g.gain.setTargetAtTime(0.05 * squeal, t, 0.05); loops.sq.fl.frequency.setTargetAtTime(1700 + squeal * 900, t, 0.08);
+    loops.wind.g.gain.setTargetAtTime(0.045 * wind, t, 0.2); loops.wind.fl.frequency.setTargetAtTime(500 + wind * 1800, t, 0.2);
+  }
   const CD = { bump: 220, land: 150, boost: 450, ramp: 350, pad: 300, spin: 400, hit: 200, fall: 600, tick: 0 };
   return {
     init, music, muted: () => muted, running: () => !!ac && ac.state === 'running',
     play: (n, a) => { try { const now = Date.now(); if (now - (last[n] || 0) < (CD[n] === undefined ? 80 : CD[n])) return; last[n] = now; if (A[n]) A[n](a); } catch (e) {} },
     beep: n => { try { A.beep(n); } catch (e) {} },
     set: m => { muted = m; try { localStorage.setItem('kj-mute', m ? '1' : '0'); } catch (e) {} if (master) master.gain.value = m ? 0 : VOL; },
-    engine
+    engine, loops: loopSet
   };
 })();

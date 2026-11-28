@@ -336,14 +336,14 @@ for (let i = 0; i < 8; i++) {
 
 /* Staubwolken und Funken */
 export const puffs = [], puffG = new THREE.SphereGeometry(1, 8, 6); puffG.userData.keep = true;
-for (let i = 0; i < 48; i++) {
+for (let i = 0; i < 96; i++) {
   const m = new THREE.Mesh(puffG, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, color: 0xcdbb98 }));
   m.visible = false; scene.add(m); puffs.push({ m, life: 0, max: 0.55, rise: 8 });
 }
 S.puffI = 0;
-export function spawnPuff(x, y, z, color, max, rise) {
+export function spawnPuff(x, y, z, color, max, rise, size) {
   const p = puffs[S.puffI++ % puffs.length];
-  p.life = p.max = max || 0.55; p.rise = rise === undefined ? 8 : rise; p.m.visible = true; p.m.position.set(x + rand(-3, 3), y, z + rand(-3, 3)); p.m.material.color.setHex(color);
+  p.size = size === undefined ? 1 : size; p.life = p.max = max || 0.55; p.rise = rise === undefined ? 8 : rise; p.m.visible = true; p.m.position.set(x + rand(-3, 3), y, z + rand(-3, 3)); p.m.material.color.setHex(color);
 }
 
 /* Sprungpad: Trampolin auf der Strecke */
