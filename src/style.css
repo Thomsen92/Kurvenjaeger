@@ -38,11 +38,13 @@ body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);font
 #ctl{position:absolute;inset:auto 0 0 0;display:flex;justify-content:space-between;align-items:flex-end;padding:0 max(16px,env(safe-area-inset-right,0px)) max(18px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));pointer-events:none}
 #ctl>div{display:flex;gap:12px;align-items:flex-end}
 .pad{pointer-events:auto;touch-action:none;border:2px solid rgba(255,255,255,.35);background:rgba(14,17,24,.55);color:var(--ink);display:grid;place-items:center;padding:0;cursor:pointer;font-family:var(--display)}
+.pad[hidden]{display:none}
 .pad.down{background:rgba(255,255,255,.3);border-color:rgba(255,255,255,.75)}
 .steer{width:clamp(76px,22vw,100px);height:clamp(76px,22vw,100px);border-radius:24px}
 .steer svg{width:46%;height:46%;fill:none;stroke:currentColor;stroke-width:5;stroke-linecap:round;stroke-linejoin:round}
 .drift{width:68px;height:68px;border-radius:50%;font-size:12px;letter-spacing:.06em;color:#dfe6f3}
 .nitro{width:68px;height:68px;border-radius:50%;font-size:11px;letter-spacing:.04em;color:#78dfff;border-color:#46d5ff}
+.trick{width:68px;height:68px;border-radius:50%;font-size:11px;color:#ffdc70;border-color:#ffd23f}
 #nitroHud{position:absolute;left:16px;top:94px;width:min(220px,44vw);font:700 13px var(--body);letter-spacing:.1em;text-shadow:0 2px 3px #000;pointer-events:none}
 #nitroHud span{display:flex;justify-content:space-between;margin-bottom:5px}
 .nitroTrack{height:12px;border:2px solid #a6eaff;border-radius:8px;background:#121e30;overflow:hidden}
@@ -280,7 +282,7 @@ button:disabled{opacity:.4;cursor:not-allowed}
   #ctl{padding-left:8px;padding-right:8px}
   #ctl>div{gap:4px}
   .steer{width:56px;height:64px;border-radius:16px}
-  .drift,.nitro{width:50px;height:50px;font-size:9px}
+  .drift,.nitro,.trick{width:50px;height:50px;font-size:9px}
   #bItem{width:70px;height:70px}
   #bItem span{font-size:11px}
   .trk{grid-template-columns:116px 1fr}.trk canvas{width:116px;height:66px}

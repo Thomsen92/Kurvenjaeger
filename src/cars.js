@@ -4,6 +4,7 @@ import { N, rand, wrapIdx } from './util.js';
 import { carsGroup, bananas, rockets, makeCarMesh } from './karts.js';
 import { banner } from './input.js';
 import { initNitro } from './nitro.js';
+import { initStunts } from './stunts.js';
 
 /* ---------- Autos ---------- */
 export function stats(kart, ch) {
@@ -18,6 +19,7 @@ export function placeCar(c, slot) {
     boost: 0, padCd: 0, gapCd: 0, finished: false, finishT: 0, stuck: 0, lap: 0, lapStart: 0, bestLap: 0, speedMul: 1, wrong: 0, lane: rand(-28, 28),
     item: null, roll: 0, pending: null, itemT: 0, shield: 0, spin: 0, spinAng: 0, inv: 0, slow: 0, drift: 0, air: false, fall: false, safe: i, rank: slot, onPlat: true, chute: false, chuteT: 0, vTerm: 60, hop: false, feather: false, rollAng: 0, freeze: 0, ink: 0, jumpCd: 0, loop: null, pitch: 0, deckY: 0, dvy: 0, pinT: 0, dpT: 1, dpA: 1, dpG: 1 });
   initNitro(c);
+  initStunts(c);
 }
 export const rnd3 = () => Math.floor(Math.random() * 3);
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
@@ -65,5 +67,6 @@ export function respawn(c) {
   const i = ((ri % N) + N) % N, p = pts[i];
   c.prog += wrapIdx(i - c.idx); c.idx = i;
   Object.assign(c, { x: p.x, z: p.z, a: p.ang, s: 60, vx: p.tx * 60, vz: p.tz * 60, y: 0, vy: 0, fall: false, air: false, lat: 0, inv: 2.2, spin: 0, spinAng: 0, boost: 0, drift: 0, steer: 0, slow: 0, loop: null, pitch: 0, deckY: 0, pinT: 0 });
+  initStunts(c);
   if (c === S.player && S.state === 'race') banner('Zurück ins Rennen', '', 'show');
 }

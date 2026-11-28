@@ -200,8 +200,13 @@ export function buildWorld(def) {
     if (avoid[idx] || idx < 40 || idx > N - 20) continue;
     const p = pts[idx], lat = [-44, 44, 0, 22, -22][k % 5], jx = p.x + p.nx * lat, jz = p.z + p.nz * lat;
     const jg = makeJumpPad(); jg.scale.setScalar(1.5); jg.position.set(jx, 0.4, jz); jg.rotation.y = -p.ang; group.add(jg);
-    jumps.push({ x: jx, z: jz, mesh: jg, anim: 0 });
+    jumps.push({ x: jx, z: jz, mesh: jg, anim: 0, power: 125 + (k % 3) * 17 });
   }
+  let bigIdx = Math.floor(N * 0.65);
+  for (let n = 0; n < N && (near[bigIdx] || avoid[bigIdx] || gap[bigIdx]); n++) bigIdx = (bigIdx + 1) % N;
+  const big = pts[bigIdx], bigPad = makeJumpPad(); bigPad.scale.setScalar(2.2);
+  bigPad.position.set(big.x, 0.4, big.z); bigPad.rotation.y = -big.ang; group.add(bigPad);
+  jumps.push({ x: big.x, z: big.z, mesh: bigPad, anim: 0, power: 235 });
   S.world = { def, group, pts, turn, gaps, gap, launch, near, avoid, rampH, pads, nitroStations, boxes, jumps, length, loop, nearGap };
   S.world.dyn = buildDynamic(plan, group, pts, def);
   buildScenery(def, group, pts);

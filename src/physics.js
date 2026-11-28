@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { ROAD_HALF, CURB, EDGE, LAPS, RAMP_H, G } from './data.js';
 import { S } from './state.js';
 import { clamp, angDiff, N, rand, vib, wrapIdx, TAU } from './util.js';
@@ -10,6 +11,8 @@ import { aiControl } from './ai.js';
 import { dynCar } from './dynamic.js';
 import { banner, readInput } from './input.js';
 import { tickNitro, awardNitro, driftNitro } from './nitro.js';
+import { stepStunts, landStunts } from './stunts.js';
+const STUNT_UP = new THREE.Vector3(1, 0, 0), STUNT_ID = new THREE.Quaternion();
 
 /* ---------- Fahrphysik ---------- */
 /* Looping mit echter Physik: das Auto fährt frei auf der Bahn (Lenken, Bremsen, seitlich abstürzen), die Schwerkraft bremst
@@ -96,6 +99,7 @@ export function stepCar(c, dt) {
   c.steer += clamp(steerT - c.steer, -rate * dt, rate * dt);
 
   const air = c.air;
+  if (!air) c.stuntQ.slerp(STUNT_ID, Math.min(1, dt * 5));
   const onGrass = !air && Math.abs(c.lat) > ROAD_HALF + CURB;
   const boosting = c.boost > 0;
   let pT = 1, pA = 1, pG = 1;
@@ -150,6 +154,8 @@ export function stepCar(c, dt) {
       c.deckY = sup.solid ? sup.h : 0;
     }
   } else {
+    stepStunts(c, dt);
+    if (c.feather) c.stuntQ.multiply(new THREE.Quaternion().setFromAxisAngle(STUNT_UP, dt * TAU / 1.15));
     c.vy -= G * dt;
     if (c.vy < 0 && !c.chute && !c.hop) { c.chute = true; c.vTerm = 34 + 36 * c.st.mass; if (c === S.player) banner('Fallschirm!', '', 'show'); }
     if (c.chute) c.vy = Math.max(c.vy, -c.vTerm);
@@ -157,7 +163,7 @@ export function stepCar(c, dt) {
     const gl = sup.solid ? sup.h : 0;
     if (c.y <= gl && c.vy < 0) {
       c.chute = false; const wasFeather = c.feather; c.hop = false; c.feather = false;
-      if (onPlat) { c.air = false; c.y = gl; c.vy = 0; c.boost = Math.max(c.boost, wasFeather ? 0.9 : 0.35); if (c.airTime >= 0.55) awardNitro(c, Math.min(16, 5 + c.airTime * 2), true); c.airTime = 0; if (c === S.player) S.shakeT = 0.18; for (let i = 0; i < 4; i++) spawnPuff(c.x, 3, c.z, 0xe8e8e8, 0.4, 6); }
+      if (onPlat) { c.air = false; c.y = gl; c.vy = 0; c.boost = Math.max(c.boost, wasFeather ? 0.9 : 0.35); const trick = landStunts(c); if (!wasFeather && trick.points && c === S.player) banner('Saubere Landung!', trick.points + ' Punkte', 'show'); if (!wasFeather && trick.fall) { c.fall = true; c.vy = -30; } if (!c.fall && c.airTime >= 0.55) awardNitro(c, Math.min(16, 5 + c.airTime * 2), true); c.airTime = 0; if (c === S.player) S.shakeT = 0.18; for (let i = 0; i < 4; i++) spawnPuff(c.x, 3, c.z, 0xe8e8e8, 0.4, 6); }
       else { c.air = false; c.fall = true; if (c === S.player) { banner('Abgestürzt!', '', 'show'); vib(60); } }
     }
   }
@@ -179,7 +185,7 @@ export function stepCar(c, dt) {
   if (!c.air) for (const jp of S.world.jumps) {
     const dx = c.x - jp.x, dz = c.z - jp.z;
     if (c.jumpCd <= 0 && dx * dx + dz * dz < 19 * 19) {
-      c.air = true; c.hop = true; c.chute = false; c.vy = 125 + 0.3 * c.s; c.y = 1; c.jumpCd = 1; c.drift = 0; jp.anim = 0.45; c.jumpN = (c.jumpN | 0) + 1;
+      c.air = true; c.hop = true; c.chute = false; c.vy = (jp.power || 125) + 0.3 * c.s; c.y = 1; c.jumpCd = 1; c.drift = 0; jp.anim = 0.45; c.jumpN = (c.jumpN | 0) + 1;
       for (let i = 0; i < 5; i++) spawnPuff(jp.x, 4, jp.z, 0xffd23f, 0.4, 14);
       if (c === S.player) vib(25);
     }

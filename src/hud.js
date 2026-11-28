@@ -18,6 +18,7 @@ export function updateHud() {
   setTxt('nitro', $('#nitroPct'), Math.round(S.player.nitro) + ' %');
   $('#nitroFill').style.width = S.player.nitro + '%';
   $('#nitroHud').classList.toggle('active', !!S.player.nitroOn);
+  $('#bTrick').hidden = !(S.player.air && !S.player.chute && !S.player.fall && S.player.airTime >= 0.25);
   let key = 'none', html = '<span>ITEM</span>';
   if (S.player.roll > 0) { const k = iconKeys[Math.floor(performance.now() / 90) % iconKeys.length]; key = 'roll' + k; html = svgIcon(ITEMS[k].svg); }
   else if (S.player.item) { key = S.player.item; html = svgIcon(ITEMS[S.player.item].svg); }

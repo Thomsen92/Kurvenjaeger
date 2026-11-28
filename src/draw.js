@@ -14,7 +14,7 @@ const camPool = [];
 const camState = i => camPool[i] || (camPool[i] = { a: 0, fov: 64, init: false, lk: 0, pos: new THREE.Vector3(), look: new THREE.Vector3(), camera: i === 0 ? S.camera : new THREE.PerspectiveCamera(64, 1, 2, 9000) });
 export const cam = camState(0);
 export const tv = new THREE.Vector3();
-const Y_AXIS = new THREE.Vector3(0, 1, 0), Z_AXIS = new THREE.Vector3(0, 0, 1), qPitch = new THREE.Quaternion(), qYaw = new THREE.Quaternion();
+const Y_AXIS = new THREE.Vector3(0, 1, 0), Z_AXIS = new THREE.Vector3(0, 0, 1), qPitch = new THREE.Quaternion(), qYaw = new THREE.Quaternion(), qBody = new THREE.Quaternion(), bodyEuler = new THREE.Euler();
 export function proj(x, y, z) { tv.set(x, y, z).project(S.camera); return [(tv.x * 0.5 + 0.5) * S.VW, (-tv.y * 0.5 + 0.5) * S.VH, tv.z]; }
 
 export function draw(dt) {
@@ -24,7 +24,7 @@ export function draw(dt) {
     g.position.set(c.x, c.y, c.z);
     if (c.loop) g.quaternion.setFromAxisAngle(Y_AXIS, -S.world.pts[S.world.loop.i0].ang).multiply(qPitch.setFromAxisAngle(Z_AXIS, c.pitch)).multiply(qYaw.setFromAxisAngle(Y_AXIS, -c.loop.psi + c.spinAng));
     else g.rotation.set(0, -c.a + c.spinAng, c.pitch || 0);
-    u.body.rotation.x = (c.feather && c.air) ? c.rollAng : clamp(-c.steer * 0.07 * clamp(c.s / 100, 0, 1.2), -0.1, 0.1) + (c.air ? -0.12 : 0);
+    u.body.quaternion.copy(qBody.setFromEuler(bodyEuler.set(clamp(-c.steer * 0.07 * clamp(c.s / 100, 0, 1.2), -0.1, 0.1) + (c.air ? -0.12 : 0), 0, 0))).multiply(c.stuntQ);
     u.body.position.y = c.boost > 0 ? 0.6 : 0;
     for (const w of u.wheels) w.rotation.z -= c.s * dt / 3.6;
     for (const w of u.front) w.rotation.y = -c.steer * 0.45;
@@ -32,7 +32,6 @@ export function draw(dt) {
     u.driver.rotation.y = -c.steer * 0.5; u.driver.rotation.z = c.boost > 0 ? -0.18 : 0;
     u.chute.visible = c.chute && c.air; if (u.chute.visible) { c.chuteT = Math.min(1, c.chuteT + dt * 4); u.chute.scale.setScalar(0.2 + 0.8 * c.chuteT); u.chute.rotation.z = Math.sin(now / 260) * 0.08; } else c.chuteT = 0;
     u.ice.visible = c.freeze > 0;
-    if (c.feather && c.air) c.rollAng += dt * TAU / 1.15; else c.rollAng = 0;
     u.shield.visible = c.shield > 0 && (c.shield > 2 || Math.floor(now / 120) % 2 === 0);
     u.blob.visible = c.onPlat && !c.fall; u.blob.position.y = 0.6 - c.y; u.blob.scale.set(1.15 * (1 - Math.min(0.5, c.y / 60)), 0.9 * (1 - Math.min(0.5, c.y / 60)), 1);
     g.visible = c.inv <= 0 || Math.floor(now / 90) % 2 === 0 || c.spin > 0;
@@ -136,6 +135,10 @@ export function drawOverlay() {
     }
   }
   if (split) { drawSplitHud(); return; }
+  if (S.player?.air && S.player.stuntBanner) {
+    ctx.font = '700 23px "Barlow Semi Condensed", sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#ffd23f';
+    ctx.fillText(S.player.stuntBanner + ' · ' + Math.round(S.player.stuntPoints) + ' Punkte', S.VW / 2, S.VH * 0.22);
+  }
   if (S.player?.nitroOn) {
     ctx.strokeStyle = 'rgba(82,213,255,.22)'; ctx.lineWidth = 2;
     for (let i = 0; i < 13; i++) { const x = (i * 97 + performance.now() * (2 + i % 3)) % S.VW, y = (i * 71) % S.VH; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - 26, y + 20); ctx.stroke(); }
@@ -170,6 +173,7 @@ function drawSplitHud() {
     ctx.fillStyle = 'rgba(10,20,32,.85)'; ctx.fillRect(q.x + pad, ny, nw, 9);
     ctx.fillStyle = h.nitroOn ? '#ff9d2c' : '#46d5ff'; ctx.fillRect(q.x + pad, ny, nw * (h.nitro || 0) / 100, 9);
     text('Nitro ' + Math.round(h.nitro || 0) + ' %', q.x + pad, ny + 23, 12, '#fff', 'left');
+    if (h.air && h.stuntBanner) text(h.stuntBanner + ' · ' + Math.round(h.stuntPoints) + ' Punkte', q.x + q.w / 2, q.oy + q.h * 0.24, small + 2, '#ffd23f', 'center');
     const itemTxt = h.roll > 0 ? 'Item …' : h.item ? ITEMS[h.item].name : '';
     if (itemTxt) text(itemTxt, q.x + q.w - pad, q.oy + pad + small + 4, small + 2, '#ffd23f', 'right');
     text(Math.round(Math.abs(h.s) * 1.15) + ' km/h', q.x + q.w - pad, q.oy + q.h - pad, small + 1, '#dfe6f3', 'right');

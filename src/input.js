@@ -2,6 +2,7 @@ import { sfx } from './audio.js';
 import { S } from './state.js';
 import { $, app, btn, keys } from './util.js';
 import { useItem } from './items.js';
+import { queueTrick } from './stunts.js';
 
 /* ---------- Eingabe ---------- */
 export function hold(el, key, onDown) {
@@ -16,12 +17,13 @@ export const muteB = $('#mute'); export const muteUi = () => { muteB.textContent
 muteB.addEventListener('click', () => { sfx.init(); if (sfx.running() || sfx.muted()) sfx.set(!sfx.muted()); muteUi(); }); muteUi(); setInterval(muteUi, 800);
 hold($('#bL'), 'L'); hold($('#bR'), 'R'); hold($('#bDrift'), 'drift'); hold($('#bNitro'), 'nitro');
 hold($('#bItem'), null, () => { if (S.state === 'race' && S.player) useItem(S.player); });
+hold($('#bTrick'), null, () => { if (S.state === 'race' && S.player) { const inp = readInput(S.player); if (queueTrick(S.player, performance.now() / 1000, inp.steer, inp.brake)) sfx.play('trick'); } });
 /* Tastenbelegung je lokalem Spieler. Spieler 1 darf allein auch mit A/D/S fahren, Touch-Tasten gehören immer Spieler 1. */
 export const KEYMAP = [
-  { L: ['arrowleft'], R: ['arrowright'], B: ['arrowdown'], N: ['shift'], I: [' '], hint: 'Pfeile lenken · ↓ Driften · Shift Nitro · Leertaste Item' },
-  { L: ['a'], R: ['d'], B: ['s'], N: ['w'], I: ['q'], hint: 'A / D lenken · S Driften · W Nitro · Q Item' },
-  { L: ['j'], R: ['l'], B: ['k'], N: ['u'], I: ['i'], hint: 'J / L lenken · K Driften · U Nitro · I Item' },
-  { L: ['4'], R: ['6'], B: ['5'], N: ['7'], I: ['8'], hint: 'Ziffernblock 4 / 6 lenken · 5 Driften · 7 Nitro · 8 Item' }
+  { L: ['arrowleft'], R: ['arrowright'], B: ['arrowdown'], N: ['shift'], T: ['arrowup'], I: [' '], hint: 'Pfeile lenken · ↓ Driften · ↑ Trick · Shift Nitro · Leertaste Item' },
+  { L: ['a'], R: ['d'], B: ['s'], N: ['w'], T: ['e'], I: ['q'], hint: 'A / D lenken · S Driften · E Trick · W Nitro · Q Item' },
+  { L: ['j'], R: ['l'], B: ['k'], N: ['u'], T: ['o'], I: ['i'], hint: 'J / L lenken · K Driften · O Trick · U Nitro · I Item' },
+  { L: ['4'], R: ['6'], B: ['5'], N: ['7'], T: ['9'], I: ['8'], hint: 'Ziffernblock 4 / 6 lenken · 5 Driften · 9 Trick · 7 Nitro · 8 Item' }
 ];
 const down = list => list.some(k => keys[k]);
 export function readInput(c) {
@@ -34,6 +36,7 @@ addEventListener('keydown', e => {
   const k = e.key.toLowerCase(); keys[k] = true;
   if (S.state === 'race' && !e.repeat) {
     S.humans.forEach((h, i) => { if (KEYMAP[i].I.includes(k)) useItem(h); });
+    S.humans.forEach((h, i) => { if (KEYMAP[i].T.includes(k)) { const inp = readInput(h); if (queueTrick(h, performance.now() / 1000, inp.steer, inp.brake) && h === S.player) sfx.play('trick'); } });
   }
   if (k === ' ' && S.state !== 'menu') e.preventDefault();
   if (k.startsWith('arrow') && S.state !== 'menu') e.preventDefault();

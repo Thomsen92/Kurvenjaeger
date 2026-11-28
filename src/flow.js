@@ -30,7 +30,7 @@ export function startRace() {
   $('#app').classList.toggle('split', split);
   $('#hud').hidden = false; $('#ctl').hidden = split; $('#speed').hidden = split;
   $('#nitroHud').hidden = split;
-  btn.L = btn.R = btn.drift = btn.nitro = false;
+  btn.L = btn.R = btn.drift = btn.nitro = false; $('#bTrick').hidden = true;
 }
 export function toMenu() {
   S.state = 'menu'; podiumStop(); $('#over').hidden = true; hideRewards(); $('#menu').hidden = false; hudOff();
