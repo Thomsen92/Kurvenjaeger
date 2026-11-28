@@ -163,6 +163,22 @@ export function buildWorld(def) {
   for (const g of gaps) addPad(g.i - 16);
   if (loop) addPad(loop.i0 - 14, loop.lc);
 
+  // Nitro-Stationen liegen auf freien Straßenabschnitten, mit Abstand zu Rampen und Looping.
+  const nitroStations = [];
+  for (let k = 0; k < 9; k++) {
+    let idx = Math.floor((k + 0.3) * N / 9);
+    for (let n = 0; n < N && (near[idx] || avoid[idx] || gap[idx] || rampH[idx] > 0); n++) idx = (idx + 1) % N;
+    const p = pts[idx], amount = [15, 30, 50][k % 3];
+    const x = p.x, z = p.z, marker = new THREE.Group();
+    marker.position.set(x, 2, z); marker.rotation.y = -p.ang;
+    const color = amount === 15 ? 0x45dfff : amount === 30 ? 0x3d92ff : 0xffa62d;
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(17, 17, 2, 20), bas(color, { transparent: true, opacity: 0.7 }));
+    marker.add(base);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(12, 2, 8, 20), bas(0xffffff));
+    ring.rotation.x = Math.PI / 2; ring.position.y = 2; marker.add(ring);
+    group.add(marker); nitroStations.push({ id: k, idx, x, z, amount, mesh: marker });
+  }
+
   // Item-Würfel
   const boxes = [], boxG = new THREE.BoxGeometry(11, 11, 11); boxG.userData.keep = true;
   const boxMat = bas(0xffffff, { map: boxTex });
@@ -186,7 +202,7 @@ export function buildWorld(def) {
     const jg = makeJumpPad(); jg.scale.setScalar(1.5); jg.position.set(jx, 0.4, jz); jg.rotation.y = -p.ang; group.add(jg);
     jumps.push({ x: jx, z: jz, mesh: jg, anim: 0 });
   }
-  S.world = { def, group, pts, turn, gaps, gap, launch, near, avoid, rampH, pads, boxes, jumps, length, loop, nearGap };
+  S.world = { def, group, pts, turn, gaps, gap, launch, near, avoid, rampH, pads, nitroStations, boxes, jumps, length, loop, nearGap };
   S.world.dyn = buildDynamic(plan, group, pts, def);
   buildScenery(def, group, pts);
   buildPuddles(def, group, pts);

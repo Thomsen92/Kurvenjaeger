@@ -15,6 +15,9 @@ export function updateHud() {
   setTxt('lap', el.lap, 'Runde ' + clamp(Math.floor(Math.max(0, S.player.prog) / N) + 1, 1, LAPS) + ' / ' + LAPS);
   setTxt('time', el.time, fmt(S.state === 'count' ? 0 : S.raceT));
   setTxt('spd', el.spd, String(Math.round(Math.abs(S.player.s) * 1.15)));
+  setTxt('nitro', $('#nitroPct'), Math.round(S.player.nitro) + ' %');
+  $('#nitroFill').style.width = S.player.nitro + '%';
+  $('#nitroHud').classList.toggle('active', !!S.player.nitroOn);
   let key = 'none', html = '<span>ITEM</span>';
   if (S.player.roll > 0) { const k = iconKeys[Math.floor(performance.now() / 90) % iconKeys.length]; key = 'roll' + k; html = svgIcon(ITEMS[k].svg); }
   else if (S.player.item) { key = S.player.item; html = svgIcon(ITEMS[S.player.item].svg); }

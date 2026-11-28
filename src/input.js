@@ -14,21 +14,21 @@ export function hold(el, key, onDown) {
 for (const ev of ['pointerdown', 'pointerup', 'touchstart', 'touchend', 'click', 'keydown']) addEventListener(ev, () => sfx.init(), { passive: true });
 export const muteB = $('#mute'); export const muteUi = () => { muteB.textContent = sfx.muted() ? 'Ton aus' : sfx.running() ? 'Ton an' : 'Ton: tippen'; muteB.setAttribute('aria-pressed', !sfx.muted()); };
 muteB.addEventListener('click', () => { sfx.init(); if (sfx.running() || sfx.muted()) sfx.set(!sfx.muted()); muteUi(); }); muteUi(); setInterval(muteUi, 800);
-hold($('#bL'), 'L'); hold($('#bR'), 'R'); hold($('#bDrift'), 'drift');
+hold($('#bL'), 'L'); hold($('#bR'), 'R'); hold($('#bDrift'), 'drift'); hold($('#bNitro'), 'nitro');
 hold($('#bItem'), null, () => { if (S.state === 'race' && S.player) useItem(S.player); });
 /* Tastenbelegung je lokalem Spieler. Spieler 1 darf allein auch mit A/D/S fahren, Touch-Tasten gehören immer Spieler 1. */
 export const KEYMAP = [
-  { L: ['arrowleft'], R: ['arrowright'], B: ['arrowdown', 'shift'], I: [' '], hint: 'Pfeiltasten · Pfeil unten Driften · Leertaste Item' },
-  { L: ['a'], R: ['d'], B: ['s'], I: ['q'], hint: 'A / D lenken · S Driften · Q Item' },
-  { L: ['j'], R: ['l'], B: ['k'], I: ['i'], hint: 'J / L lenken · K Driften · I Item' },
-  { L: ['4'], R: ['6'], B: ['5'], I: ['8'], hint: 'Ziffernblock 4 / 6 lenken · 5 Driften · 8 Item' }
+  { L: ['arrowleft'], R: ['arrowright'], B: ['arrowdown'], N: ['shift'], I: [' '], hint: 'Pfeile lenken · ↓ Driften · Shift Nitro · Leertaste Item' },
+  { L: ['a'], R: ['d'], B: ['s'], N: ['w'], I: ['q'], hint: 'A / D lenken · S Driften · W Nitro · Q Item' },
+  { L: ['j'], R: ['l'], B: ['k'], N: ['u'], I: ['i'], hint: 'J / L lenken · K Driften · U Nitro · I Item' },
+  { L: ['4'], R: ['6'], B: ['5'], N: ['7'], I: ['8'], hint: 'Ziffernblock 4 / 6 lenken · 5 Driften · 7 Nitro · 8 Item' }
 ];
 const down = list => list.some(k => keys[k]);
 export function readInput(c) {
   const i = c.pi | 0, m = KEYMAP[i], solo = S.humans.length <= 1;
   const L = down(m.L) || (i === 0 && (btn.L || (solo && keys['a']))), R = down(m.R) || (i === 0 && (btn.R || (solo && keys['d'])));
   const B = down(m.B) || (i === 0 && (btn.drift || (solo && keys['s'])));
-  return { steer: (R ? 1 : 0) - (L ? 1 : 0), brake: !!B };
+  return { steer: (R ? 1 : 0) - (L ? 1 : 0), brake: !!B, nitro: down(m.N) || (i === 0 && !!btn.nitro) };
 }
 addEventListener('keydown', e => {
   const k = e.key.toLowerCase(); keys[k] = true;

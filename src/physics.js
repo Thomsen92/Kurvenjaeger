@@ -9,6 +9,7 @@ import { giveItem } from './items.js';
 import { aiControl } from './ai.js';
 import { dynCar } from './dynamic.js';
 import { banner, readInput } from './input.js';
+import { tickNitro, awardNitro, driftNitro } from './nitro.js';
 
 /* ---------- Fahrphysik ---------- */
 /* Looping mit echter Physik: das Auto fährt frei auf der Bahn (Lenken, Bremsen, seitlich abstürzen), die Schwerkraft bremst
@@ -75,17 +76,21 @@ export function stepCar(c, dt) {
   c.boost = Math.max(0, c.boost - dt); c.padCd -= dt; c.gapCd -= dt; c.jumpCd -= dt;
   if (c.roll > 0) { c.roll -= dt; if (c.roll <= 0) { c.item = c.pending; c.itemT = rand(0.8, 2.6); } }
   if (c.fall) {
+    tickNitro(c, dt, false);
     c.vy -= 520 * dt; c.y += c.vy * dt; c.x += c.vx * dt; c.z += c.vz * dt; c.spinAng += dt * 7; if (c.pitch) c.pitch += dt * 2.5; locate(c);
     if (c.y < -320) respawn(c);
     return;
   }
-  if (c.loop) { stepLoop(c, dt); return; }
+  if (c.loop) { tickNitro(c, dt, false); stepLoop(c, dt); return; }
   const auto = !c.isPlayer || c.finished;
-  let steerT = 0, brake = false;
+  let steerT = 0, brake = false, nitro = false;
   if (auto) steerT = aiControl(c, dt);
-  else { const inp = readInput(c); steerT = inp.steer; brake = inp.brake; }
+  else { const inp = readInput(c); steerT = inp.steer; brake = inp.brake; nitro = inp.nitro; }
   if (c.spin > 0) { c.spin -= dt; steerT = 0; brake = false; c.spinAng += dt * 11; if (c.spin <= 0) c.spinAng = 0; }
   if (c.freeze > 0) { c.freeze -= dt; steerT = 0; brake = false; c.s = 0; c.vx = 0; c.vz = 0; }
+  const nitroWasOn = c.nitroOn;
+  tickNitro(c, dt, nitro && c.freeze <= 0 && c.spin <= 0);
+  if (!nitroWasOn && c.nitroOn && c === S.player) snd('nitro');
   const flip = steerT === 0 || (c.steer !== 0 && Math.sign(steerT) !== Math.sign(c.steer));
   const rate = flip ? 9 : 5.5;
   c.steer += clamp(steerT - c.steer, -rate * dt, rate * dt);
@@ -102,17 +107,17 @@ export function stepCar(c, dt) {
     }
   }
   if (!air && c.dpT) { pT *= c.dpT; pA *= c.dpA; pG *= c.dpG; }
-  let target = d.max * c.speedMul * (boosting ? 1.3 : 1) * (onGrass ? 0.5 : 1) * (c.slow > 0 ? 0.55 : 1) * pT;
+  let target = d.max * c.speedMul * (boosting ? 1.3 : 1) * (1 + c.nitroBlend * 0.32) * (onGrass ? 0.5 : 1) * (c.slow > 0 ? 0.55 : 1) * pT;
   if (!air) {
     if (c.spin > 0) c.s = Math.max(0, c.s * Math.pow(0.12, dt));
     else if (brake) c.s = Math.max(-25, c.s - (Math.abs(c.steer) > 0.35 && c.s > 50 ? 25 : 130) * dt);
-    else if (c.s < target) c.s = Math.min(target, c.s + d.acc * (boosting ? 2.6 : 1) * (onGrass ? 0.7 : 1) * pA * dt);
+    else if (c.s < target) c.s = Math.min(target, c.s + d.acc * (boosting ? 2.6 : 1) * (1 + c.nitroBlend * 1.25) * (onGrass ? 0.7 : 1) * pA * dt);
     else c.s = Math.max(target, c.s - (onGrass ? 80 : 35) * dt);
   }
   // Drift-Boost
   if (!auto) {
     if (brake && Math.abs(c.steer) > 0.4 && c.s > 70 && !air) { c.drift += dt; if (Math.random() < dt * 25) spawnPuff(c.x - Math.cos(c.a) * 10, 2, c.z - Math.sin(c.a) * 10, c.drift > 0.8 ? 0xffb347 : 0xe8e8e8, 0.35, 3); }
-    else if (c.drift > 0) { if (c.drift > 0.8) { c.boost = Math.max(c.boost, Math.min(1.5, 0.5 + c.drift * 0.5)); c.driftN = (c.driftN | 0) + 1; if (c === S.player) banner('Drift-Boost!', '', 'show'); } c.drift = 0; }
+    else if (c.drift > 0) { if (c.drift > 0.8) { c.boost = Math.max(c.boost, Math.min(1.5, 0.5 + c.drift * 0.5)); c.driftN = (c.driftN | 0) + 1; if (c === S.player) banner('Drift-Boost!', '', 'show'); } driftNitro(c, c.drift); c.drift = 0; }
   }
   const sr = clamp(c.s / d.max, -0.3, 1.2);
   const turnRate = d.turn * clamp(Math.abs(c.s) / 40, 0, 1) * (1 - 0.28 * Math.max(0, sr)) * (brake ? 1.25 : 1) * (air ? (c.chute ? 0.75 : 0.3) : 1);
@@ -152,15 +157,24 @@ export function stepCar(c, dt) {
     const gl = sup.solid ? sup.h : 0;
     if (c.y <= gl && c.vy < 0) {
       c.chute = false; const wasFeather = c.feather; c.hop = false; c.feather = false;
-      if (onPlat) { c.air = false; c.y = gl; c.vy = 0; c.boost = Math.max(c.boost, wasFeather ? 0.9 : 0.35); if (c === S.player) S.shakeT = 0.18; for (let i = 0; i < 4; i++) spawnPuff(c.x, 3, c.z, 0xe8e8e8, 0.4, 6); }
+      if (onPlat) { c.air = false; c.y = gl; c.vy = 0; c.boost = Math.max(c.boost, wasFeather ? 0.9 : 0.35); if (c.airTime >= 0.55) awardNitro(c, Math.min(16, 5 + c.airTime * 2), true); c.airTime = 0; if (c === S.player) S.shakeT = 0.18; for (let i = 0; i < 4; i++) spawnPuff(c.x, 3, c.z, 0xe8e8e8, 0.4, 6); }
       else { c.air = false; c.fall = true; if (c === S.player) { banner('Abgestürzt!', '', 'show'); vib(60); } }
     }
   }
   if (c.fall) return;
+  c.airTime = c.air ? (c.airTime || 0) + dt : 0;
 
   if (onGrass && Math.abs(c.s) > 40 && Math.random() < dt * 28) spawnPuff(c.x - fx * 10, 3, c.z - fz * 10, S.world.def.decor === 'forest' ? 0x7a9a5a : 0xb79bff);
   for (const pd of S.world.pads) {
     if (Math.abs(wrapIdx(c.idx - pd.idx)) <= 3 && Math.abs(c.lat - (pd.lat || 0)) < 36 && c.padCd <= 0 && !c.air) { c.boost = Math.max(c.boost, 1.1); c.padCd = 1.2; }
+  }
+  for (const station of S.world.nitroStations || []) {
+    const dx = c.x - station.x, dz = c.z - station.z;
+    if (!c.air && dx * dx + dz * dz < 24 * 24 && (c.nitroStations[station.id] || 0) <= c.nitroTime) {
+      awardNitro(c, station.amount);
+      c.nitroStations[station.id] = c.nitroTime + 10;
+      if (c === S.player) snd('pickup');
+    }
   }
   if (!c.air) for (const jp of S.world.jumps) {
     const dx = c.x - jp.x, dz = c.z - jp.z;

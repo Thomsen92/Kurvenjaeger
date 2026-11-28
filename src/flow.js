@@ -20,7 +20,7 @@ export function resetBoxes() {
   const off = S.mode === 'trial' && !mp.active;
   for (const b of S.world.boxes) { b.t = off ? 1e9 : 0; b.mesh.visible = !off; }
 }
-const hudOff = () => { $('#hud').hidden = true; $('#ctl').hidden = true; $('#speed').hidden = true; $('#wrong').hidden = true; $('#app').classList.remove('split'); };
+const hudOff = () => { $('#hud').hidden = true; $('#ctl').hidden = true; $('#speed').hidden = true; $('#nitroHud').hidden = true; $('#wrong').hidden = true; $('#app').classList.remove('split'); };
 export function startRace() {
   if (mp.pending) { const pen = mp.pending; mp.pending = null; mpBuildCars(pen); } else { mp.active = false; resetRace(); }
   resetBoxes(); dynReset();
@@ -29,7 +29,8 @@ export function startRace() {
   const split = S.humans.length > 1;
   $('#app').classList.toggle('split', split);
   $('#hud').hidden = false; $('#ctl').hidden = split; $('#speed').hidden = split;
-  btn.L = btn.R = btn.drift = false;
+  $('#nitroHud').hidden = split;
+  btn.L = btn.R = btn.drift = btn.nitro = false;
 }
 export function toMenu() {
   S.state = 'menu'; podiumStop(); $('#over').hidden = true; hideRewards(); $('#menu').hidden = false; hudOff();

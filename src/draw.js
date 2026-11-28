@@ -28,7 +28,7 @@ export function draw(dt) {
     u.body.position.y = c.boost > 0 ? 0.6 : 0;
     for (const w of u.wheels) w.rotation.z -= c.s * dt / 3.6;
     for (const w of u.front) w.rotation.y = -c.steer * 0.45;
-    u.flame.visible = c.boost > 0; if (c.boost > 0) u.flame.scale.set(0.8 + Math.random() * 0.5, 1, 1);
+    u.flame.visible = c.boost > 0 || c.nitroOn; if (u.flame.visible) u.flame.scale.set((c.nitroOn ? 1.5 : 0.8) + Math.random() * 0.5, 1, 1);
     u.driver.rotation.y = -c.steer * 0.5; u.driver.rotation.z = c.boost > 0 ? -0.18 : 0;
     u.chute.visible = c.chute && c.air; if (u.chute.visible) { c.chuteT = Math.min(1, c.chuteT + dt * 4); u.chute.scale.setScalar(0.2 + 0.8 * c.chuteT); u.chute.rotation.z = Math.sin(now / 260) * 0.08; } else c.chuteT = 0;
     u.ice.visible = c.freeze > 0;
@@ -40,6 +40,7 @@ export function draw(dt) {
   for (const h of S.world.spinners) h.rotation.x += dt * 1.3;
   for (const j of S.world.jumps) { if (j.anim > 0) j.anim -= dt; const k = j.anim > 0 ? Math.sin(j.anim / 0.45 * Math.PI) : 0; j.mesh.userData.top.position.y = 3.6 + k * 2.2; j.mesh.userData.arrow.position.y = 5 + k * 3; j.mesh.userData.arrow.rotation.y += dt * 1.6; }
   for (const b of S.world.boxes) if (b.mesh.visible) { b.mesh.position.y = 11 + Math.sin(now / 280 + b.x) * 2.2; b.mesh.rotation.y = now / 700; b.mesh.rotation.x = now / 1100; }
+  for (const station of S.world.nitroStations || []) station.mesh.rotation.y += dt * 0.3;
   for (const p of puffs) { if (p.life > 0) { p.life -= dt; const t = 1 - p.life / p.max; p.m.scale.setScalar(2.5 + t * 8); p.m.position.y += dt * p.rise; p.m.material.opacity = Math.max(0, 0.55 * (1 - t)); if (p.life <= 0) p.m.visible = false; } }
 
 
@@ -110,7 +111,7 @@ function followCam(st, ref, dt, asp, sh) {
     camera.position.lerp(st.pos, st.lk);
     camera.lookAt(new THREE.Vector3(ref.x + Math.cos(st.a) * 55, 9 + ly * 0.6, ref.z + Math.sin(st.a) * 55).lerp(st.look, st.lk));
   }
-  st.fov += (base + spdK * 7 + boostK * 9 - st.fov) * Math.min(1, dt * 5); camera.fov = st.fov;
+  st.fov += (base + spdK * 7 + boostK * 9 + (ref.nitroBlend || 0) * 5 - st.fov) * Math.min(1, dt * 5); camera.fov = st.fov;
   camera.aspect = asp; camera.updateProjectionMatrix();
 }
 
@@ -135,6 +136,10 @@ export function drawOverlay() {
     }
   }
   if (split) { drawSplitHud(); return; }
+  if (S.player?.nitroOn) {
+    ctx.strokeStyle = 'rgba(82,213,255,.22)'; ctx.lineWidth = 2;
+    for (let i = 0; i < 13; i++) { const x = (i * 97 + performance.now() * (2 + i % 3)) % S.VW, y = (i * 71) % S.VH; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - 26, y + 20); ctx.stroke(); }
+  }
   ctx.font = '700 13px "Barlow Semi Condensed", sans-serif'; ctx.textAlign = 'center'; ctx.lineJoin = 'round';
   for (const c of S.cars) {
     if (c === S.player) continue;
@@ -161,6 +166,10 @@ function drawSplitHud() {
     text(String(place), q.x + pad, q.oy + pad + big, big, '#fff', 'left', true);
     text('/ ' + S.cars.length, q.x + pad + big * 0.9, q.oy + pad + big, small + 3, '#dfe6f3', 'left');
     text(h.name + ' · Runde ' + clamp(Math.floor(Math.max(0, h.prog) / N) + 1, 1, LAPS) + ' / ' + LAPS, q.x + pad, q.oy + pad + big + small + 6, small, h.kart.css, 'left');
+    const nw = Math.min(140, q.w * 0.38), ny = q.oy + pad + big + small + 16;
+    ctx.fillStyle = 'rgba(10,20,32,.85)'; ctx.fillRect(q.x + pad, ny, nw, 9);
+    ctx.fillStyle = h.nitroOn ? '#ff9d2c' : '#46d5ff'; ctx.fillRect(q.x + pad, ny, nw * (h.nitro || 0) / 100, 9);
+    text('Nitro ' + Math.round(h.nitro || 0) + ' %', q.x + pad, ny + 23, 12, '#fff', 'left');
     const itemTxt = h.roll > 0 ? 'Item …' : h.item ? ITEMS[h.item].name : '';
     if (itemTxt) text(itemTxt, q.x + q.w - pad, q.oy + pad + small + 4, small + 2, '#ffd23f', 'right');
     text(Math.round(Math.abs(h.s) * 1.15) + ' km/h', q.x + q.w - pad, q.oy + q.h - pad, small + 1, '#dfe6f3', 'right');

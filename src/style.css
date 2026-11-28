@@ -42,6 +42,13 @@ body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);font
 .steer{width:clamp(76px,22vw,100px);height:clamp(76px,22vw,100px);border-radius:24px}
 .steer svg{width:46%;height:46%;fill:none;stroke:currentColor;stroke-width:5;stroke-linecap:round;stroke-linejoin:round}
 .drift{width:68px;height:68px;border-radius:50%;font-size:12px;letter-spacing:.06em;color:#dfe6f3}
+.nitro{width:68px;height:68px;border-radius:50%;font-size:11px;letter-spacing:.04em;color:#78dfff;border-color:#46d5ff}
+#nitroHud{position:absolute;left:16px;top:94px;width:min(220px,44vw);font:700 13px var(--body);letter-spacing:.1em;text-shadow:0 2px 3px #000;pointer-events:none}
+#nitroHud span{display:flex;justify-content:space-between;margin-bottom:5px}
+.nitroTrack{height:12px;border:2px solid #a6eaff;border-radius:8px;background:#121e30;overflow:hidden}
+#nitroFill{display:block;height:100%;background:linear-gradient(90deg,#2584ed,#63e5ff);width:100%}
+#nitroHud.active .nitroTrack{box-shadow:0 0 18px #ff9d2c;border-color:#ffb34f}
+#nitroHud.active #nitroFill{background:linear-gradient(90deg,#ef6125,#ffbf46)}
 #bItem{width:clamp(96px,27vw,120px);height:clamp(96px,27vw,120px);border-radius:50%;border:3px solid rgba(255,255,255,.4);background:rgba(14,17,24,.6)}
 #bItem svg{width:62%;height:62%}
 #bItem span{font-size:15px;letter-spacing:.08em;color:#dfe6f3}
@@ -270,6 +277,12 @@ button:disabled{opacity:.4;cursor:not-allowed}
 /* Geteilter Bildschirm: das Overlay zeichnet das HUD je Teilbild */
 .split #hud{display:none}
 @media (max-width:520px){
+  #ctl{padding-left:8px;padding-right:8px}
+  #ctl>div{gap:4px}
+  .steer{width:56px;height:64px;border-radius:16px}
+  .drift,.nitro{width:50px;height:50px;font-size:9px}
+  #bItem{width:70px;height:70px}
+  #bItem span{font-size:11px}
   .trk{grid-template-columns:116px 1fr}.trk canvas{width:116px;height:66px}
   .tile img{width:56px;height:56px}.cards .card{grid-template-columns:80px 1fr}.cards .card img{width:80px;height:60px}.cards .card .lk{left:40px}
   #nav .cta{min-width:0;padding:12px 16px;font-size:18px}.ptitle{font-size:21px}
