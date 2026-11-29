@@ -1,9 +1,12 @@
 import * as THREE from 'three';
 import { sfx } from './audio.js';
 import { S } from './state.js';
+import { ROAD_HALF } from './data.js';
 import { rand, N, TAU, clamp } from './util.js';
 import { lam, sphereG, eyeB, eyeW } from './core.js';
 import { hit } from './items.js';
+import { chooseDuckPatrols, advanceDuck } from './duck-traffic.js';
+import { sectionDepth } from './themed-sections.js';
 
 /* ---------- Themenpark-Deko, Pfützen, Tiere ---------- */
 export const tmpO = new THREE.Object3D(), tmpC = new THREE.Color();
@@ -22,13 +25,13 @@ export function edgeSpot(pts, lo, hi) {
   for (let t = 0; t < 40; t++) {
     const i = Math.floor(rand(0, N));
     if (S.world.near[i]) continue;
-    const side = Math.random() < 0.5 ? -1 : 1, lat = side * (rand(lo, hi) + 32), p = pts[i];
+    const side = Math.random() < 0.5 ? -1 : 1, lat = side * (rand(lo, hi) + ROAD_HALF - 30), p = pts[i];
     return { x: p.x + p.nx * lat, z: p.z + p.nz * lat, ang: p.ang, side };
   }
-  const p = pts[0]; return { x: p.x + p.nx * 55, z: p.z + p.nz * 55, ang: p.ang, side: 1 };
+  const p = pts[0], lat = ROAD_HALF + CURB + 8; return { x: p.x + p.nx * lat, z: p.z + p.nz * lat, ang: p.ang, side: 1 };
 }
 export const R = (a, b) => rand(a, b);
-export const FARM_TREES = 150, WATER_PALMS = 115, CANDY_TREES = 85;
+export const FARM_TREES = 280, WATER_PALMS = 220, CANDY_TREES = 170;
 export const orient = (g, s) => { g.position.set(s.x, 0, s.z); g.rotation.y = -(s.ang + s.side * Math.PI / 2); };
 
 
@@ -195,8 +198,9 @@ export const PUDDLE = { water: { color: 0x4fa8e0, opacity: 0.8 }, mud: { color: 
 export function buildPuddles(def, group, pts) {
   const list = [], g = keepG(new THREE.CircleGeometry(1, 22));
   const info = PUDDLE[def.puddle];
-  for (let k = 0; k < 24; k++) {
-    let i = Math.floor((k + 0.5) * N / 24 + R(-14, 14)); i = (i + N) % N;
+  const count = Math.round(N / 48);
+  for (let k = 0; k < count; k++) {
+    let i = Math.floor((k + 0.5) * N / count + R(-14, 14)); i = (i + N) % N;
     if (S.world.avoid[i] || i < 36 || i > N - 20) continue;
     const p = pts[i], lat = R(-44, 44), r = R(14, 22);
     const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: info.color, transparent: true, opacity: info.opacity, emissive: def.puddle === 'syrup' ? 0x551133 : 0x000000 }));
@@ -242,8 +246,18 @@ export function makeWalker(type) {
 }
 export function buildWalkers(def, group, pts) {
   const list = [];
-  for (let k = 0; k < 7; k++) {
-    let i = Math.floor((k + 0.35) * N / 7 + R(-20, 20)); i = (i + N) % N;
+  if (def.walker === 'duck') {
+    const patrols = chooseDuckPatrols(S.world.section, S.world_ds);
+    for (const p of patrols) {
+      const mesh = makeWalker('duck'); group.add(mesh);
+      list.push({ ...p, duck: true, pause: 0, mesh, x: 0, z: 0, y: 0, t: R(0, 6), r: 15 });
+    }
+    S.world.walkers = list;
+    return;
+  }
+  const count = Math.round(N / 165);
+  for (let k = 0; k < count; k++) {
+    let i = Math.floor((k + 0.35) * N / count + R(-20, 20)); i = (i + N) % N;
     let tries = 0; while ((S.world.avoid[i] || i < 40) && tries++ < 60) i = (i + 9) % N;
     const mesh = makeWalker(def.walker); group.add(mesh);
     list.push({ idx: i, lat: R(-96, 96), dir: Math.random() < 0.5 ? -1 : 1, speed: def.walker === 'cow' ? 20 : 26, pause: 0, mesh, x: 0, z: 0, t: R(0, 6), r: def.walker === 'cow' ? 19 : 15 });
@@ -254,17 +268,28 @@ export function updateWalkers(dt) {
   const pts = S.world.pts;
   for (const w of S.world.walkers) {
     w.t += dt;
-    if (w.pause > 0) w.pause -= dt;
-    else { w.lat += w.dir * w.speed * dt; if (Math.abs(w.lat) >= 98) { w.lat = Math.sign(w.lat) * 98; w.dir = -Math.sign(w.lat); w.pause = R(0.8, 2.2); } }
-    const p = pts[w.idx];
-    w.x = p.x + p.nx * w.lat; w.z = p.z + p.nz * w.lat;
-    const moving = w.pause <= 0, heading = p.ang + (w.dir > 0 ? Math.PI / 2 : -Math.PI / 2);
-    w.mesh.position.set(w.x, moving ? Math.abs(Math.sin(w.t * 7)) * 1.2 : 0, w.z); w.mesh.rotation.y = -heading;
+    let moving, heading;
+    if (w.duck) {
+      advanceDuck(w, dt, S.world_ds);
+      const i = Math.floor(w.idx), f = w.idx - i, p = pts[i], q = pts[(i + 1) % N];
+      const lat = w.lane + Math.sin(w.t * 1.7) * 7;
+      w.lat = lat;
+      w.x = p.x + (q.x - p.x) * f + p.nx * lat; w.z = p.z + (q.z - p.z) * f + p.nz * lat;
+      w.y = sectionDepth(S.world.section, w.idx);
+      moving = true; heading = p.ang + (w.dir < 0 ? Math.PI : 0);
+    } else {
+      if (w.pause > 0) w.pause -= dt;
+      else { w.lat += w.dir * w.speed * dt; if (Math.abs(w.lat) >= 98) { w.lat = Math.sign(w.lat) * 98; w.dir = -Math.sign(w.lat); w.pause = R(0.8, 2.2); } }
+      const p = pts[w.idx];
+      w.x = p.x + p.nx * w.lat; w.z = p.z + p.nz * w.lat;
+      moving = w.pause <= 0; heading = p.ang + (w.dir > 0 ? Math.PI / 2 : -Math.PI / 2);
+    }
+    w.mesh.position.set(w.x, (w.y || 0) + (moving ? Math.abs(Math.sin(w.t * 7)) * 1.2 : 0), w.z); w.mesh.rotation.y = -heading;
     w.mesh.userData.legs.forEach((l, i) => { l.rotation.z = moving ? Math.sin(w.t * 7 + (i % 2) * Math.PI) * 0.5 : 0; });
     for (const c of S.cars) {
       if (c.fall || c.air) continue;
       const dx = c.x - w.x, dz = c.z - w.z;
-      if (dx * dx + dz * dz < (w.r + 8) * (w.r + 8)) { if (hit(c)) { c.s *= 0.3; } }
+      if (Math.abs(c.y - (w.y || 0)) < 16 && dx * dx + dz * dz < (w.r + 8) * (w.r + 8)) { if (hit(c) && !w.duck) c.s *= 0.3; }
     }
   }
 }

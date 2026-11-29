@@ -285,11 +285,11 @@ function drawTrack(cv, def) {
   const P = pts.map(p => [ox + p[0] * sc, oy + p[1] * sc]);
   const path = () => { g.beginPath(); P.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.closePath(); };
   g.lineJoin = 'round'; g.lineCap = 'round';
-  path(); g.lineWidth = 56; g.strokeStyle = def.top; g.stroke(); g.fillStyle = def.top; g.fill();
-  g.save(); g.translate(0, 7); path(); g.lineWidth = 56; g.strokeStyle = def.cliff[0]; g.globalCompositeOperation = 'destination-over'; g.stroke(); g.restore();
+  path(); g.lineWidth = 58; g.strokeStyle = def.top; g.stroke(); g.fillStyle = def.top; g.fill();
+  g.save(); g.translate(0, 7); path(); g.lineWidth = 58; g.strokeStyle = def.cliff[0]; g.globalCompositeOperation = 'destination-over'; g.stroke(); g.restore();
   g.globalCompositeOperation = 'source-over';
-  path(); g.lineWidth = 26; g.strokeStyle = hx(def.curb[0]); g.stroke();
-  path(); g.lineWidth = 20; g.strokeStyle = '#2b3040'; g.stroke();
+  path(); g.lineWidth = 28; g.strokeStyle = hx(def.curb[0]); g.stroke();
+  path(); g.lineWidth = 22; g.strokeStyle = '#2b3040'; g.stroke();
   path(); g.lineWidth = 2.5; g.setLineDash([9, 9]); g.strokeStyle = 'rgba(255,255,255,.8)'; g.stroke(); g.setLineDash([]);
   const a = P[0], b = P[3];
   g.save(); g.translate(a[0], a[1]); g.rotate(Math.atan2(b[1] - a[1], b[0] - a[0]) + Math.PI / 2); g.fillStyle = '#fff'; g.fillRect(-11, -2, 22, 4); g.fillStyle = '#111'; g.fillRect(-11, -2, 5.5, 2); g.fillRect(0, -2, 5.5, 2); g.restore();

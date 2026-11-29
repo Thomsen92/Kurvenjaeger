@@ -12,9 +12,12 @@ import { dynCar } from './dynamic.js';
 import { banner, readInput } from './input.js';
 import { tickNitro, awardNitro, driftNitro } from './nitro.js';
 import { stepStunts, landStunts } from './stunts.js';
-import { stepDrift, abortDrift, driftTurnMul } from './drift.js';
+import { stepDrift, abortDrift, driftTurnMul, driftSlipTarget, updateDriftAngle } from './drift.js';
 import { driftFx } from './fx.js';
 import { DRIFT as DT } from './tuning.js';
+import { resolveKartPair } from './kart-collision.js';
+import { sectionContains, sectionSurface, sectionDepth } from './themed-sections.js';
+import { travelStep } from './travel.js';
 const STUNT_UP = new THREE.Vector3(1, 0, 0), STUNT_ID = new THREE.Quaternion();
 
 /* ---------- Fahrphysik ---------- */
@@ -58,7 +61,7 @@ function stepLoop(c, dt) {
   if (c.boost > 0) { const dv = d.acc * 0.8 * dt; vt += dv * Math.cos(psi); vl += dv * Math.sin(psi); }
   // Andruck an die Bahn: vt²/R + g·cos(θ); wird er negativ oder bleibt das Auto fast stehen, löst es sich
   if (vt < 10 || vt * vt / L.R + LOOP_G * Math.cos(th) < 0) { loopFall(c, p0, th, vt, vl); return; }
-  l.phi += vt * dt / dC; l.rel += vl * dt;
+  l.phi += travelStep(vt, dt) / dC; l.rel += travelStep(vl, dt);
   if (Math.abs(l.rel) > L.hw + 2) { loopFall(c, p0, th, vt, vl); return; }        // seitlich über den Rand
   v = Math.hypot(vt, vl); psi = Math.atan2(vl, vt); l.psi = psi; c.s = v;
 
@@ -93,7 +96,7 @@ export function stepCar(c, dt) {
   if (c.roll > 0) { c.roll -= dt; if (c.roll <= 0) { c.item = c.pending; c.itemT = rand(0.8, 2.6); } }
   if (c.fall) {
     abortDrift(c); tickNitro(c, dt, false);
-    c.vy -= 520 * dt; c.y += c.vy * dt; c.x += c.vx * dt; c.z += c.vz * dt; c.spinAng += dt * 7; if (c.pitch) c.pitch += dt * 2.5; locate(c);
+    c.vy -= 520 * dt; c.y += c.vy * dt; c.x += travelStep(c.vx, dt); c.z += travelStep(c.vz, dt); c.spinAng += dt * 7; if (c.pitch) c.pitch += dt * 2.5; locate(c);
     if (c.y < -320) respawn(c);
     return;
   }
@@ -115,7 +118,7 @@ export function stepCar(c, dt) {
   if (!air) c.stuntQ.slerp(STUNT_ID, Math.min(1, dt * 5));
   const onGrass = !air && Math.abs(c.lat) > ROAD_HALF + CURB;
   const boosting = c.boost > 0;
-  if (!auto) { const dr = stepDrift(c, dt, { brake, onGrass, air, ok: c.spin <= 0 && c.freeze <= 0 }); if (dr) onDriftEvent(c, dr); }
+  if (!auto) { const dr = stepDrift(c, dt, { brake, steerIntent: steerT, onGrass, air, ok: c.spin <= 0 && c.freeze <= 0 }); if (dr) onDriftEvent(c, dr); }
   else if (c.driftOn) abortDrift(c);
   driftFx(c, dt);
   let pT = 1, pA = 1, pG = 1;
@@ -126,6 +129,14 @@ export function stepCar(c, dt) {
       if (Math.abs(c.s) > 40 && Math.random() < dt * 30) spawnPuff(c.x, 3, c.z, q.type === 'water' ? 0xbfe6ff : q.type === 'mud' ? 0x6b4a2e : 0xff7ac0, 0.45, 12);
     }
   }
+  const section = S.world.section;
+  if (!air && sectionContains(section, c.idx) && Math.abs(c.lat) < ROAD_HALF + CURB) {
+    const surface = sectionSurface(section.type);
+    pT *= surface.speed; pA *= surface.accel; pG *= surface.grip;
+    if (Math.abs(c.s) > 25 && Math.random() < dt * 38) spawnPuff(c.x, c.y + 3, c.z, surface.color, 0.5, 13);
+    if (c === S.player && !c.sectionType) { snd('splash'); vib(18); if (section.type === 'water') banner('Unterwasserbahn!', 'Tauche ab', 'show'); }
+    c.sectionType = section.type;
+  } else c.sectionType = null;
   if (!air && c.dpT) { pT *= c.dpT; pA *= c.dpA; pG *= c.dpG; }
   let target = d.max * c.speedMul * (boosting ? 1.3 : 1) * (1 + c.nitroBlend * 0.32) * (onGrass ? 0.5 : 1) * (c.slow > 0 ? 0.55 : 1) * pT;
   if (!air) {
@@ -141,17 +152,18 @@ export function stepCar(c, dt) {
   // Drift: siehe stepDrift (drift.js) weiter oben
   const sr = clamp(c.s / d.max, -0.3, 1.2);
   const turnRate = d.turn * clamp(Math.abs(c.s) / 40, 0, 1) * (1 - 0.28 * Math.max(0, sr)) * (c.driftOn ? driftTurnMul(c) : brake ? 1.25 : 1) * (air ? (c.chute ? 0.75 : 0.3) : 1);
-  c.a += c.steer * turnRate * dt * (c.s >= 0 ? 1 : -1);
+  c.a += c.steer * travelStep(turnRate, dt) * (c.s >= 0 ? 1 : -1);
   const fx = Math.cos(c.a), fz = Math.sin(c.a);
   {
     const grip = air ? (c.chute ? 2.4 : 0.8) : d.grip * (onGrass ? 0.6 : 1) * (c.driftOn ? DT.gripMul : brake ? 0.5 : 1) * (boosting ? 1.2 : 1) * pG;
     const k = 1 - Math.exp(-grip * dt);
-    /* Im Drift rutscht die Fahrtrichtung um einen Teil des Driftwinkels nach außen, die Nase zeigt (siehe draw.js) weiter hinein */
+    /* Das Driftziel lenkt die Bewegung nach außen; der sichtbare Winkel folgt der tatsächlichen Geschwindigkeit. */
     let tx = fx, tz = fz;
-    if (!air && Math.abs(c.driftAng) > 0.002) { const va = c.a - c.driftAng * DT.velShare; tx = Math.cos(va); tz = Math.sin(va); }
+    if (!air && c.driftOn) { const va = c.a - driftSlipTarget(c); tx = Math.cos(va); tz = Math.sin(va); }
     c.vx += (tx * c.s - c.vx) * k; c.vz += (tz * c.s - c.vz) * k;
   }
-  c.x += c.vx * dt; c.z += c.vz * dt;
+  if (!air) updateDriftAngle(c, dt);
+  c.x += travelStep(c.vx, dt); c.z += travelStep(c.vz, dt);
   locate(c);
 
   if (S.world.loop && !c.air && tryLoop(c)) return;
@@ -159,6 +171,7 @@ export function stepCar(c, dt) {
   const sup = dynCar(c, dt);
   // Insel, Rampen, Abgrund
   const onPlat = (Math.abs(c.lat) < EDGE && !S.world.gap[c.idx]) || sup.solid;
+  const sectionY = sectionDepth(S.world.section, c.idx);
   c.onPlat = onPlat;
   if (!c.air) {
     if (S.world.launch[c.idx] && Math.abs(c.lat) < ROAD_HALF + 2 && c.s > 25 && c.gapCd <= 0) {
@@ -167,9 +180,10 @@ export function stepCar(c, dt) {
     } else if (!onPlat) { c.fall = true; c.vy = -40; c.drift = 0; if (c === S.player) { banner('Abgestürzt!', '', 'show'); vib(60); } }
     else {
       c.safe = c.idx;
-      const gy = sup.solid ? sup.h : Math.abs(c.lat) < ROAD_HALF ? S.world.rampH[c.idx] : 0;
+      const gy = sup.solid ? sup.h : sectionY || (Math.abs(c.lat) < ROAD_HALF ? S.world.rampH[c.idx] : 0);
       if (c.deckY > 1.5 && c.y - gy > 1.5) { c.air = true; c.hop = true; c.chute = false; c.vy = clamp(c.dvy || 0, -40, 160); }   // Plattform fällt weg oder endet: Kart hebt ab
       else { c.dvy = (gy - c.y) / Math.max(dt, 0.001); c.y = gy; }
+      c.pitch = sectionContains(S.world.section, c.idx) ? Math.atan2(sectionDepth(S.world.section, c.idx + 1) - sectionDepth(S.world.section, c.idx - 1), 2 * S.world_ds) : 0;
       c.deckY = sup.solid ? sup.h : 0;
     }
   } else {
@@ -179,7 +193,7 @@ export function stepCar(c, dt) {
     if (c.vy < 0 && !c.chute && !c.hop) { c.chute = true; c.vTerm = 34 + 36 * c.st.mass; if (c === S.player) banner('Fallschirm!', '', 'show'); }
     if (c.chute) c.vy = Math.max(c.vy, -c.vTerm);
     c.y += c.vy * dt;
-    const gl = sup.solid ? sup.h : 0;
+    const gl = sup.solid ? sup.h : sectionY;
     if (c.y <= gl && c.vy < 0) {
       c.chute = false; const wasFeather = c.feather; c.hop = false; c.feather = false;
       if (onPlat) { c.air = false; c.y = gl; c.vy = 0; c.boost = Math.max(c.boost, wasFeather ? 0.9 : 0.35); const trick = landStunts(c); if (!wasFeather && trick.points && c === S.player) banner('Saubere Landung!', trick.points + ' Punkte', 'show'); if (!wasFeather && trick.points && c.isPlayer && S.bossMode) S.bossDamage?.(Math.min(60, trick.points / 12)); if (!wasFeather && trick.fall) { c.fall = true; c.vy = -30; } if (!c.fall && c.airTime >= 0.55) awardNitro(c, Math.min(16, 5 + c.airTime * 2), true); c.airTime = 0; if (c === S.player) S.shakeT = 0.18; for (let i = 0; i < 4; i++) spawnPuff(c.x, 3, c.z, 0xe8e8e8, 0.4, 6); }
@@ -237,19 +251,12 @@ export function collide() {
   for (let i = 0; i < S.cars.length; i++) for (let j = i + 1; j < S.cars.length; j++) {
     const a = S.cars[i], b = S.cars[j];
     if ((a.remote && b.remote) || a.fall || b.fall || Math.abs(a.y - b.y) > 12) continue;
-    const dx = b.x - a.x, dz = b.z - a.z, dist = Math.hypot(dx, dz), min = 22;
-    if (dist >= min || dist < 0.001) continue;
-    const nx = dx / dist, nz = dz / dist, ma = a.st.mass, mb = b.st.mass, over = min - dist, rm = a.remote ? a : b.remote ? b : null, sv = rm ? [rm.x, rm.z, rm.vx, rm.vz] : null;
-    a.x -= nx * over * mb / (ma + mb); a.z -= nz * over * mb / (ma + mb);
-    b.x += nx * over * ma / (ma + mb); b.z += nz * over * ma / (ma + mb);
-    const rv = (a.vx - b.vx) * nx + (a.vz - b.vz) * nz;
-    if (rv > 0) {
-      const jj = 1.3 * rv / (1 / ma + 1 / mb);
-      a.vx -= nx * jj / ma; a.vz -= nz * jj / ma; b.vx += nx * jj / mb; b.vz += nz * jj / mb;
-      for (const q of [a, b]) q.s += (q.vx * Math.cos(q.a) + q.vz * Math.sin(q.a) - q.s) * 0.5;
-      if (a === S.player || b === S.player) { S.shakeT = 0.18; snd('bump'); }
+    const impact = resolveKartPair(a, b);
+    if (impact > 12) {
+      const mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2;
+      for (let k = 0; k < Math.min(5, Math.ceil(impact / 20)); k++) spawnPuff(mx, (a.y + b.y) / 2 + 5, mz, 0xffdf9b, 0.3, 8);
+      if (a === S.player || b === S.player) { S.shakeT = Math.max(S.shakeT, Math.min(0.27, 0.08 + impact / 550)); snd('bump'); vib(Math.min(45, 10 + impact / 3)); }
     }
-    if (rm) { rm.x = sv[0]; rm.z = sv[1]; rm.vx = sv[2]; rm.vz = sv[3]; }
   }
 }
 export const rankKey = c => c.finished ? 1e7 - c.finishT : c.prog;

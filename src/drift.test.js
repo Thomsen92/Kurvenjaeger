@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { initDrift, stepDrift, abortDrift, driftTurnMul } from './drift.js';
+import { initDrift, stepDrift, abortDrift, driftTurnMul, driftSlipTarget, updateDriftAngle } from './drift.js';
 
 const kart = () => { const c = { s: 120, steer: 1, drift: 0 }; initDrift(c); return c; };
 const on = { brake: true, onGrass: false, air: false, ok: true };
@@ -48,16 +48,53 @@ test('Sperre nach dem Drift verhindert Antippen', () => {
   run(c, 0.3); assert.equal(c.driftOn, true);
 });
 
-test('Winkel folgt Richtung, bleibt über dem Minimum und fällt am Ende ab', () => {
-  const c = kart(); c.steer = -1; run(c, 1.0);
-  assert.equal(c.driftDir, -1); assert.ok(c.driftAng < -0.4);
-  c.steer = 1; run(c, 1.0); assert.ok(c.driftAng <= -0.11, 'Gegenlenken endet den Drift nicht');
-  stepDrift(c, 0.05, { ...on, brake: false }); run(c, 1.0, { ...on, brake: false }); assert.ok(Math.abs(c.driftAng) < 0.01);
+test('Driftwinkel folgt dem tatsächlichen Unterschied zwischen Nase und Fahrtrichtung', () => {
+  const c = kart(); run(c, 0.1);
+  c.a = 0.4; c.vx = 120; c.vz = 0;
+  updateDriftAngle(c, 1);
+  assert.ok(c.driftAng > 0.3);
+  c.vx = 120 * Math.cos(0.4); c.vz = 120 * Math.sin(0.4);
+  updateDriftAngle(c, 1);
+  assert.ok(Math.abs(c.driftAng) < 0.01);
+});
+
+test('Driftwinkel bleibt beim Gegenlenken vorzeichenrichtig und klingt nach dem Drift ab', () => {
+  const c = kart(); c.steer = -1; run(c, 0.1);
+  c.a = -0.35; c.vx = 120; c.vz = 0;
+  updateDriftAngle(c, 1);
+  assert.ok(c.driftAng < -0.3);
+  c.steer = 1; c.a = -0.15;
+  updateDriftAngle(c, 1);
+  assert.ok(c.driftAng < -0.1);
+  stepDrift(c, 0.05, { ...on, brake: false });
+  c.vx = 120 * Math.cos(c.a); c.vz = 120 * Math.sin(c.a);
+  updateDriftAngle(c, 1);
+  assert.ok(Math.abs(c.driftAng) < 0.01);
 });
 
 test('Lenkfaktor ist stetig', () => {
   const c = kart(); c.driftDir = 1;
-  c.steer = 1; assert.ok(Math.abs(driftTurnMul(c) - 1.35) < 1e-9);
+  c.steer = 1; assert.ok(Math.abs(driftTurnMul(c) - 1.25) < 1e-9);
   c.steer = 0; assert.equal(driftTurnMul(c), 1);
-  c.steer = -1; assert.ok(Math.abs(driftTurnMul(c) - 0.8) < 1e-9);
+  c.steer = -1; assert.ok(Math.abs(driftTurnMul(c) - 0.9) < 1e-9);
+});
+
+test('Drift startet bereits bei Tempo 60 und 0,3 Lenkung', () => {
+  const c = kart(); c.s = 60; c.steer = 0.3;
+  assert.equal(stepDrift(c, 0.05, on).ev, 'start');
+});
+
+test('Drift startet bei sofortiger Lenkeingabe trotz geglätteter Lenkung', () => {
+  const c = kart(); c.s = 60; c.steer = 0;
+  assert.equal(stepDrift(c, 0.05, { ...on, steerIntent: -1 }).ev, 'start');
+  assert.equal(c.driftDir, -1);
+});
+
+test('Fahrtrichtungsziel reagiert auf Gegenlenken, ohne die Driftseite zu wechseln', () => {
+  const c = kart(); run(c, 0.1);
+  const inward = driftSlipTarget(c);
+  c.steer = -1;
+  const outward = driftSlipTarget(c);
+  assert.ok(inward > outward);
+  assert.ok(outward > 0);
 });

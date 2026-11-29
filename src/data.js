@@ -1,5 +1,5 @@
 ﻿/* ---------- Daten ---------- */
-const LAPS = 3, ROAD_HALF = 64, CURB = 6, EDGE = 104, RAMP_H = 11, G = 250, GAPLEN = 20;
+const LAPS = 3, ROAD_HALF = 76, CURB = 6, EDGE = 112, RAMP_H = 11, G = 250, GAPLEN = 20;
 const KARTS = [
   { id: 'blitz', name: 'Blitz', role: 'Schnell', color: 0xff4b3e, css: '#ff4b3e', max: 156, acc: 58, turn: 1.9, grip: 5.2, mass: 1 },
   { id: 'brummi', name: 'Brummi', role: 'Stabil', color: 0xffd23f, css: '#ffd23f', max: 146, acc: 54, turn: 2.0, grip: 8.5, mass: 1.5 },
@@ -58,16 +58,16 @@ function faceSvg(id, k) {
   return t;
 }
 const TRACKS = [
-  { id: 'muhland', name: 'Muh-Farm', info: 'Feldweg, Hämmer, Kisten, Falltür', R: 830, gaps: 3,
-    f: t => 1 + 0.22 * Math.sin(3 * t) + 0.09 * Math.cos(5 * t + 0.5) + 0.05 * Math.sin(8 * t + 1),
+  { id: 'muhland', name: 'Muh-Farm', info: 'Langer Feldweg, Schlammfurt, Hämmer und Kisten', R: 2000, gaps: 3,
+    f: t => 1 + 0.23 * Math.sin(7 * t + 0.2) + 0.035 * Math.cos(9 * t + 0.4) + 0.07 * Math.sin(15 * t + 0.7),
     sky: ['#3f9bea', '#d8efff'], top: '#6ab04c', cliff: ['#7a5538', '#94693f'], curb: [0xe0b84e, 0x9b6b2b], decor: 'farm', puddle: 'mud', walker: 'cow', sun: 0xfff1d6,
     dyn: ['crates', 'heave', 'hammer', 'creek', 'wall', 'barrier', 'trap', 'slick'] },
-  { id: 'zuckerland', name: 'Zuckerland', info: 'Keks-Straße, Poller, Drehscheibe, Schiebeplattform', R: 890, gaps: 4,
-    f: t => 1 + 0.23 * Math.sin(2 * t + 0.8) + 0.07 * Math.cos(4 * t) + 0.02 * Math.sin(7 * t),
+  { id: 'zuckerland', name: 'Zuckerland', info: 'Lange Keks-Straße, Sirupbad und Drehscheibe', R: 2150, gaps: 4,
+    f: t => 1 + 0.23 * Math.sin(3 * t + 0.8) + 0.07 * Math.cos(6 * t) + 0.02 * Math.sin(11 * t) + 0.05 * Math.sin(14 * t + 0.7) + 0.05 * Math.sin(17 * t + 0.7),
     sky: ['#ff9bd2', '#ffe6f4'], top: '#ffb3d9', sprinkles: true, cliff: ['#5a3324', '#74422f'], curb: [0xff6ad5, 0xffffff], decor: 'candy', puddle: 'syrup', walker: 'gummy', sun: 0xffe0f0,
     dyn: ['barrier', 'sweep', 'popup', 'turn', 'crates', 'slider', 'slick', 'hammer'] },
-  { id: 'plansch', name: 'Plansch-Park', info: 'Holzsteg, Falltüren, Poller, Enten', R: 860, gaps: 3,
-    f: t => 1 + 0.2 * Math.sin(4 * t + 0.3) + 0.1 * Math.cos(3 * t) + 0.04 * Math.sin(6 * t + 2),
+  { id: 'plansch', name: 'Plansch-Park', info: 'Lange Strecke mit Unterwasserbahn und Looping', R: 2100, gaps: 3,
+    f: t => 1 + 0.2 * Math.sin(6 * t + 0.3) + 0.1 * Math.cos(5 * t) + 0.04 * Math.sin(9 * t + 2) + 0.08 * Math.sin(15 * t + 0.7),
     loop: true, sky: ['#25b2e8', '#d6f4ff'], top: '#f1d28a', cliff: ['#c99a52', '#dcb06a'], curb: [0x2fa8e0, 0xffffff], decor: 'water', puddle: 'water', walker: 'duck', sun: 0xfff4d8,
     dyn: ['popup', 'wall', 'trap', 'creek', 'turn', 'sweep', 'crates', 'slick'] }
 ];

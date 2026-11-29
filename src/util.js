@@ -10,7 +10,7 @@ export const wrapIdx = d => { if (d > N / 2) d -= N; else if (d < -N / 2) d += N
 export const app = $('#app'), cv = $('#c'), oc = $('#o'), ctx = oc.getContext('2d');
 
 /* ---------- Daten ---------- */
-export let N = 1160;
+export let N = 2000;
 /* Daten: siehe data.js */
 
 S.renderer = null;

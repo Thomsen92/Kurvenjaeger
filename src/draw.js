@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { sectionContains, sectionDepth } from './themed-sections.js';
+import { travelStep } from './travel.js';
 import { S } from './state.js';
 import { clamp, TAU, angDiff, rand, ctx, N, fmt } from './util.js';
 import { LAPS, ITEMS } from './data.js';
@@ -9,7 +11,7 @@ import { sorted } from './physics.js';
 import { renderPreview } from './preview.js';
 import { renderPodium } from './podium.js';
 import { renderBoss } from './boss-view.js';
-import { updateMarks } from './fx.js';
+import { updateMarks, updateDriftDust } from './fx.js';
 import { DRIFT, SPEEDFX, DRIFT_CSS } from './tuning.js';
 
 /* ---------- Zeichnen ---------- */
@@ -32,17 +34,18 @@ export function draw(dt) {
     else g.rotation.set(0, -c.a + c.spinAng - (c.air ? 0 : (c.driftAng || 0) * DRIFT.visShare), c.pitch || 0);
     u.body.quaternion.copy(qBody.setFromEuler(bodyEuler.set(clamp(-c.steer * 0.07 * clamp(c.s / 100, 0, 1.2), -0.1, 0.1) + (c.air ? -0.12 : 0) - (c.driftDir || 1) * dK * DRIFT.tilt, 0, 0))).multiply(c.stuntQ);
     u.body.position.y = c.boost > 0 ? 0.6 : 0;
-    for (const w of u.wheels) w.rotation.z -= c.s * dt / 3.6 * (1 + 0.6 * clamp(c.s / c.st.max - 0.6, 0, 1));
+    for (const w of u.wheels) w.rotation.z -= travelStep(c.s, dt) / 3.6 * (1 + 0.6 * clamp(c.s / c.st.max - 0.6, 0, 1));
     for (const w of u.front) w.rotation.y = -c.steer * 0.45;
     u.flame.visible = c.boost > 0 || c.nitroOn; if (u.flame.visible) u.flame.scale.set((c.nitroOn ? 1.5 : 0.8) + Math.random() * 0.5, 1, 1);
     u.driver.rotation.y = -c.steer * 0.5 - (c.driftDir || 1) * dK * 0.3; u.driver.rotation.z = c.boost > 0 ? -0.18 : 0;
     u.chute.visible = c.chute && c.air; if (u.chute.visible) { c.chuteT = Math.min(1, c.chuteT + dt * 4); u.chute.scale.setScalar(0.2 + 0.8 * c.chuteT); u.chute.rotation.z = Math.sin(now / 260) * 0.08; } else c.chuteT = 0;
     u.ice.visible = c.freeze > 0;
     u.shield.visible = c.shield > 0 && (c.shield > 2 || Math.floor(now / 120) % 2 === 0);
-    u.blob.visible = c.onPlat && !c.fall; u.blob.position.y = 0.6 - c.y; u.blob.scale.set(1.15 * (1 - Math.min(0.5, c.y / 60)), 0.9 * (1 - Math.min(0.5, c.y / 60)), 1);
+    u.blob.visible = c.onPlat && !c.fall; u.blob.position.y = sectionDepth(S.world.section, c.idx) + 0.6 - c.y; u.blob.scale.set(1.15 * (1 - Math.min(0.5, Math.max(0, c.y - sectionDepth(S.world.section, c.idx)) / 60)), 0.9 * (1 - Math.min(0.5, Math.max(0, c.y - sectionDepth(S.world.section, c.idx)) / 60)), 1);
     g.visible = c.inv <= 0 || Math.floor(now / 90) % 2 === 0 || c.spin > 0;
   }
   updateMarks(dt);
+  updateDriftDust(dt);
   for (const h of S.world.spinners) h.rotation.x += dt * 1.3;
   for (const j of S.world.jumps) { if (j.anim > 0) j.anim -= dt; const k = j.anim > 0 ? Math.sin(j.anim / 0.45 * Math.PI) : 0; j.mesh.userData.top.position.y = 3.6 + k * 2.2; j.mesh.userData.arrow.position.y = 5 + k * 3; j.mesh.userData.arrow.rotation.y += dt * 1.6; }
   for (const b of S.world.boxes) if (b.mesh.visible) { b.mesh.position.y = 11 + Math.sin(now / 280 + b.x) * 2.2; b.mesh.rotation.y = now / 700; b.mesh.rotation.x = now / 1100; }
@@ -102,15 +105,16 @@ export function splitRects(n) {
 /* Kamera hinter einem Fahrzeug; st = Kamera-Zustand je Spieler */
 function followCam(st, ref, dt, asp, sh) {
   const camera = st.camera;
-  const shk = shakeAmp(ref); if (shk) sh += rand(-1, 1) * shk;
+  const shk = shakeAmp(ref);
+  if (shk) { const t = performance.now() / 1000; sh += (Math.sin(t * 28) + Math.sin(t * 43) * 0.35) * shk * 0.75; }
   if (!st.init) { st.a = ref.a; st.init = true; }
   st.a += angDiff(ref.a + clamp((ref.driftAng || 0) * 0.4, -SPEEDFX.driftCam, SPEEDFX.driftCam), st.a) * Math.min(1, dt * 4.5);
   const boostK = ref.boost > 0 ? 1 : 0, spdK = clamp(ref.s / ref.st.max, 0, 1.3);
   const nearK = clamp((spdK - SPEEDFX.camStart) / (1.3 - SPEEDFX.camStart), 0, 1);   // bei hohem Tempo rückt die Kamera näher und tiefer
-  const dist = 84 + spdK * 10 - boostK * 6 - nearK * SPEEDFX.camNear, h = 36 + spdK * 4 - nearK * SPEEDFX.camLow, ly = Math.max(ref.y, -40);
+  const dist = 84 + spdK * 10 - boostK * 6 - nearK * SPEEDFX.camNear, h = 36 + spdK * 4 - nearK * SPEEDFX.camLow, underwater = sectionDepth(S.world.section, ref.idx) < -5 && ref.y < -5, ly = underwater ? ref.y : Math.max(ref.y, -40);
   const base = asp < 0.8 ? 72 : asp < 1.2 ? 66 : 60;
-  camera.position.set(ref.x - Math.cos(st.a) * dist + sh, h + ly * 0.7 + sh * 0.5, ref.z - Math.sin(st.a) * dist + sh);
-  camera.lookAt(ref.x + Math.cos(st.a) * 55, 9 + ly * 0.6, ref.z + Math.sin(st.a) * 55);
+  camera.position.set(ref.x - Math.cos(st.a) * dist + sh, h + ly * (underwater ? 1 : 0.7) + sh * 0.5, ref.z - Math.sin(st.a) * dist + sh);
+  camera.lookAt(ref.x + Math.cos(st.a) * 55, 9 + ly * (underwater ? 1 : 0.6), ref.z + Math.sin(st.a) * 55);
   /* Im Looping filmt die Kamera von der Kreismitte aus, sonst läge sie in der Straße */
   st.lk += ((ref.loop ? 1 : 0) - st.lk) * Math.min(1, dt * 5);
   if (ref.loop) {
@@ -130,6 +134,14 @@ export function drawOverlay() {
   ctx.setTransform(S.DPR, 0, 0, S.DPR, 0, 0); ctx.clearRect(0, 0, S.VW, S.VH);
   if (S.state === 'menu' || S.state === 'over') return;
   const split = !!S.views;
+  const tintWater = (ref, v) => {
+    if (!ref || !sectionContains(S.world.section, ref.idx) || S.world.section.type !== 'water') return;
+    const depth = clamp((-ref.y - 5) / 45, 0, 1);
+    if (depth <= 0) return;
+    ctx.fillStyle = 'rgba(18,111,154,' + (depth * 0.15) + ')'; ctx.fillRect(v.x, v.oy, v.w, v.h);
+  };
+  if (split) S.humans.forEach((h, i) => tintWater(h, S.views[i]));
+  else tintWater(S.player, { x: 0, oy: 0, w: S.VW, h: S.VH });
   if (S.player && S.player.ink > 0) {
     const a = Math.min(1, S.player.ink / 1.2) * 0.92, v = split ? S.views[0] : { x: 0, oy: 0, w: S.VW, h: S.VH };
     ctx.save(); ctx.beginPath(); ctx.rect(v.x, v.oy, v.w, v.h); ctx.clip();
@@ -172,7 +184,9 @@ export function drawOverlay() {
 function shakeAmp(ref) {
   if (!S.fx || S.state !== 'race') return 0;
   const spdK = ref.s / ref.st.max;
-  return Math.min(SPEEDFX.shakeMax, (spdK > 0.9 ? SPEEDFX.shakeFast : 0) + (ref.boost > 0 || ref.nitroOn ? SPEEDFX.shakeBoost : 0) + (ref.driftOn && ref.driftLvl >= 3 ? SPEEDFX.shakeLvl3 : 0));
+  const t = clamp((spdK - 0.35) / 0.65, 0, 1);
+  const rolling = t * t * (3 - 2 * t) * SPEEDFX.shakeFast;
+  return Math.min(SPEEDFX.shakeMax, rolling + (ref.boost > 0 || ref.nitroOn ? SPEEDFX.shakeBoost : 0) + (ref.driftOn && ref.driftLvl >= 3 ? SPEEDFX.shakeLvl3 : 0));
 }
 
 /* Geschwindigkeitslinien, Windpunkte und Vignette je Teilbild. Die Listen sind fest, es entstehen keine neuen Objekte pro Bild. */

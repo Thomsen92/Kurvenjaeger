@@ -6,6 +6,7 @@ import { scene, canvasTex, sun, makeTopTex, makeRoadTex, bas, checkTex, lam, ban
 import { makeJumpPad } from './karts.js';
 import { buildPuddles, buildWalkers, buildTheme } from './deco.js';
 import { planDynamic, buildDynamic } from './dynamic.js';
+import { chooseSection, sectionContains, sectionDepth } from './themed-sections.js';
 
 /* Band entlang der Strecke. hA/hB dürfen Zahlen oder Funktionen des Stützpunkts sein. */
 export function ribbon(pts, segs, latA, latB, hA, hB, tile, c1, c2, seg) {
@@ -48,6 +49,88 @@ export function pickGaps(turn, count, len) {
     res.push({ i: bi, len });
   }
   return res;
+}
+
+/* Kurze Pfosten nahe der Straße geben auch bei konstantem Tempo sichtbare Bewegung am Bildrand. */
+function buildRoadsidePosts(group, pts, near, avoid, color) {
+  const spots = [], step = Math.max(1, Math.round(65 / S.world_ds));
+  for (let i = 0; i < N; i += step) {
+    if (near[i] || avoid[i]) continue;
+    const p = pts[i];
+    for (const side of [-1, 1]) {
+      const lat = side * (ROAD_HALF + CURB + 12);
+      spots.push([p.x + p.nx * lat, p.z + p.nz * lat]);
+    }
+  }
+  const stem = new THREE.InstancedMesh(new THREE.CylinderGeometry(2, 2.6, 12, 6), lam(0xf8f8ef), spots.length);
+  const cap = new THREE.InstancedMesh(new THREE.BoxGeometry(6, 3, 6), lam(color), spots.length);
+  const obj = new THREE.Object3D();
+  spots.forEach(([x, z], i) => {
+    obj.position.set(x, 6, z); obj.updateMatrix(); stem.setMatrixAt(i, obj.matrix);
+    obj.position.y = 13; obj.updateMatrix(); cap.setMatrixAt(i, obj.matrix);
+  });
+  stem.instanceMatrix.needsUpdate = true; cap.instanceMatrix.needsUpdate = true;
+  group.add(stem, cap);
+}
+
+/* Kurzer Streckenwechsel: flaches Wasser, Schlamm oder Sirup; im Wasser ein durchsichtiges Unterwasserdach. */
+function buildThemedSection(group, pts, section, def) {
+  if (!section) return;
+  const type = section.type, segs = Array.from({ length: section.length }, (_, k) => section.start + k);
+  const depth = i => sectionDepth(section, i);
+  if (type === 'water') {
+    group.add(new THREE.Mesh(ribbon(pts, segs, -EDGE, EDGE, i => depth(i) - 0.2, i => depth(i) - 0.2, 128), new THREE.MeshLambertMaterial({ color: 0x398d9e, side: THREE.DoubleSide })));
+    group.add(new THREE.Mesh(ribbon(pts, segs, -ROAD_HALF, ROAD_HALF, i => depth(i) + 0.3, i => depth(i) + 0.3, 75), new THREE.MeshLambertMaterial({ map: makeRoadTex(def), side: THREE.DoubleSide })));
+    const curb = new THREE.MeshLambertMaterial({ color: 0x9deeff, side: THREE.DoubleSide });
+    for (const s of [-1, 1]) group.add(new THREE.Mesh(ribbon(pts, segs, s * ROAD_HALF, s * (ROAD_HALF + CURB), i => depth(i) + 0.37, i => depth(i) + 0.37, 60), curb));
+  }
+  const tint = type === 'water' ? 0x39b9e9 : type === 'mud' ? 0x815436 : 0xff66b9;
+  const edge = type === 'water' ? 0x167fae : type === 'mud' ? 0x4b3022 : 0xbf337f;
+  const wet = new THREE.MeshLambertMaterial({ color: tint, transparent: true, opacity: type === 'water' ? 0.58 : 0.73, depthWrite: false, side: THREE.DoubleSide });
+  group.add(new THREE.Mesh(ribbon(pts, segs, -ROAD_HALF, ROAD_HALF, i => depth(i) + 0.51, i => depth(i) + 0.51, 90), wet));
+  const sideMat = new THREE.MeshLambertMaterial({ color: edge, transparent: true, opacity: 0.87, side: THREE.DoubleSide });
+  for (const s of [-1, 1]) {
+    const a = s * (ROAD_HALF + CURB), b = s * (EDGE + 22);
+    group.add(new THREE.Mesh(ribbon(pts, segs, a, b, i => depth(i) + 0.48, i => depth(i) + 0.48, 110), sideMat));
+  }
+  const trim = new THREE.MeshLambertMaterial({ color: type === 'water' ? 0xa4efff : type === 'mud' ? 0xe4bf83 : 0xffd4e9 });
+  const ringGeo = new THREE.TorusGeometry(ROAD_HALF + 7, 2.5, 6, 36, Math.PI);
+  for (let i = section.start; i <= section.start + section.length; i += 8) {
+    const p = pts[i], arch = new THREE.Mesh(ringGeo, trim);
+    arch.position.set(p.x, depth(i) + 7, p.z); arch.rotation.y = -p.ang - Math.PI / 2;
+    if (type === 'water') arch.scale.y = 0.5;
+    group.add(arch);
+  }
+  if (type === 'water') {
+    const waterTop = new THREE.MeshLambertMaterial({ color: 0x4fc7ed, transparent: true, opacity: 0.42, side: THREE.DoubleSide, depthWrite: false });
+    const surface = new THREE.MeshLambertMaterial({ color: 0x83e5f7, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false });
+    const wave = i => 0.8 + Math.sin(i * 0.38) * 0.5;
+    group.add(new THREE.Mesh(ribbon(pts, segs, -EDGE - 24, EDGE + 24, wave, wave, 100), surface));
+    for (const s of [-1, 1]) {
+      group.add(new THREE.Mesh(ribbon(pts, segs, s * (ROAD_HALF + 7), s * (EDGE + 24), 0, 0, 100), waterTop));
+      group.add(new THREE.Mesh(ribbon(pts, segs, s * (EDGE + 24), s * (EDGE + 24), -65, 0, 100), waterTop));
+    }
+    const pos = [], indices = [], half = ROAD_HALF + 7, slices = 12;
+    for (let k = 0; k <= section.length; k++) {
+      const p = pts[section.start + k];
+      for (let j = 0; j <= slices; j++) {
+        const phi = Math.PI * j / slices, lat = -half * Math.cos(phi), y = depth(section.start + k) + 7 + 42 * Math.sin(phi);
+        pos.push(p.x + p.nx * lat, y, p.z + p.nz * lat);
+        if (k && j) { const q = k * (slices + 1) + j; indices.push(q - slices - 2, q - 1, q - slices - 1, q - slices - 1, q - 1, q); }
+      }
+    }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(indices); geo.computeVertexNormals();
+    group.add(new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: 0x5bd7f5, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false })));
+    const bubbleMat = new THREE.MeshLambertMaterial({ color: 0xc7f8ff, transparent: true, opacity: 0.7 });
+    for (let k = 0; k < section.length; k += 4) {
+      const p = pts[section.start + k], side = k % 2 ? -1 : 1;
+      for (let j = 0; j < 3; j++) {
+        const bubble = new THREE.Mesh(new THREE.SphereGeometry(1.5 + j, 8, 6), bubbleMat);
+        const lat = side * (ROAD_HALF - 11 - j * 8);
+        bubble.position.set(p.x + p.nx * lat, depth(section.start + k) + 8 + j * 13, p.z + p.nz * lat); group.add(bubble);
+      }
+    }
+  }
 }
 
 export function buildWorld(def) {
@@ -95,10 +178,17 @@ export function buildWorld(def) {
       for (let k = -44; k <= m + 6; k++) near[(bi + k + N) % N] = 1;
     }
   }
+  // Langen Themenabschnitt vor Hindernissen reservieren; die Wasserbahn bekommt Platz für Abfahrt, Tiefe und Auffahrt.
+  const nearGap = near.slice();
+  const section = chooseSection({ near, avoid: new Uint8Array(N), gap, turn }, def.puddle === 'water' ? 260 : 90, def.puddle === 'water');
+  if (section) {
+    section.type = def.puddle;
+    for (let i = section.start - 10; i < section.start + section.length + 10; i++) near[i] = 1;
+  }
   // Dynamische Streckenelemente (Hämmer, Plattformen, Kisten ...): Platz festlegen, Abschnitte mit Abgrund aus der Insel nehmen
-  const nearGap = near.slice(), plan = planDynamic(def, turn, near, gap), avoid = plan.avoid;
+  const plan = planDynamic(def, turn, near, gap), avoid = plan.avoid;
   const solidSeg = [];
-  for (let i = 0; i < N; i++) { let ok = !plan.pit[i]; for (const g of gaps) { const d = (i - g.i + N) % N; if (d < g.len) ok = false; } if (loop && (i - loop.i0 + N) % N < loop.m) ok = false; if (ok) solidSeg.push(i); }
+  for (let i = 0; i < N; i++) { let ok = !plan.pit[i]; for (const g of gaps) { const d = (i - g.i + N) % N; if (d < g.len) ok = false; } if (loop && (i - loop.i0 + N) % N < loop.m) ok = false; if (section && section.type === 'water' && sectionContains(section, i)) ok = false; if (ok) solidSeg.push(i); }
   const rampSegs = [];
   for (const g of gaps) for (let k = -6; k < 0; k++) rampSegs.push((g.i + k + N) % N);
   const rampFn = off => i => rampH[i % N] + off;
@@ -118,10 +208,12 @@ export function buildWorld(def) {
   group.add(new THREE.Mesh(ribbon(pts, solidSeg, -EDGE, -EDGE + 30, -0.2, -80, 128, def.cliff[0], def.cliff[1], 4), cliffMat));
   group.add(new THREE.Mesh(ribbon(pts, solidSeg, -EDGE + 30, EDGE - 30, -80, -80, 128, def.cliff[0], def.cliff[1], 4), cliffMat));
   // Straße und Randsteine
-  group.add(new THREE.Mesh(ribbon(pts, solidSeg, -ROAD_HALF, ROAD_HALF, 0.3, 0.3, 120), new THREE.MeshLambertMaterial({ map: makeRoadTex(def) })));
+  group.add(new THREE.Mesh(ribbon(pts, solidSeg, -ROAD_HALF, ROAD_HALF, 0.3, 0.3, 75), new THREE.MeshLambertMaterial({ map: makeRoadTex(def) })));
   const curbMat = new THREE.MeshLambertMaterial({ vertexColors: true });
   group.add(new THREE.Mesh(ribbon(pts, solidSeg, -ROAD_HALF - CURB, -ROAD_HALF, 0.35, 0.35, 60, def.curb[0], def.curb[1], 3), curbMat));
   group.add(new THREE.Mesh(ribbon(pts, solidSeg, ROAD_HALF, ROAD_HALF + CURB, 0.35, 0.35, 60, def.curb[0], def.curb[1], 3), curbMat));
+  buildThemedSection(group, pts, section, def);
+  buildRoadsidePosts(group, pts, near, avoid, def.curb[0]);
   // Rampen
   const rampMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   group.add(new THREE.Mesh(ribbon(pts, rampSegs, -ROAD_HALF, ROAD_HALF, rampFn(0.5), rampFn(0.5), 60, 0xffd23f, 0x2b2f3a, 1), rampMat));
@@ -165,8 +257,9 @@ export function buildWorld(def) {
 
   // Nitro-Stationen liegen auf freien Straßenabschnitten, mit Abstand zu Rampen und Looping.
   const nitroStations = [];
-  for (let k = 0; k < 9; k++) {
-    let idx = Math.floor((k + 0.3) * N / 9);
+  const stationCount = Math.round(N / 125);
+  for (let k = 0; k < stationCount; k++) {
+    let idx = Math.floor((k + 0.3) * N / stationCount);
     for (let n = 0; n < N && (near[idx] || avoid[idx] || gap[idx] || rampH[idx] > 0); n++) idx = (idx + 1) % N;
     const p = pts[idx], amount = [15, 30, 50][k % 3];
     const x = p.x, z = p.z, marker = new THREE.Group();
@@ -217,7 +310,7 @@ export function buildWorld(def) {
     const ring = new THREE.Mesh(new THREE.TorusGeometry(10, 1.5, 6, 18), bas(0xffffff)); ring.rotation.x = Math.PI / 2; mesh.add(ring);
     mesh.visible = false; group.add(mesh); bossItems.push({ id: k, idx, x, z, mesh });
   }
-  S.world = { def, group, pts, turn, gaps, gap, launch, near, avoid, rampH, pads, nitroStations, bossItems, boxes, jumps, length, loop, nearGap };
+  S.world = { def, group, pts, turn, gaps, gap, launch, near, avoid, rampH, pads, nitroStations, bossItems, boxes, jumps, length, loop, nearGap, section };
   S.world.dyn = buildDynamic(plan, group, pts, def);
   buildScenery(def, group, pts);
   buildPuddles(def, group, pts);

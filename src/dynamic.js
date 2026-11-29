@@ -8,6 +8,7 @@ import { snd } from './deco.js';
 import { locate } from './cars.js';
 import { hit } from './items.js';
 import { mp, mpFx, mpPeers } from './multiplayer.js';
+import { travelStep } from './travel.js';
 
 /* ---------- Dynamische Strecke ----------
    Alle beweglichen Teile sind reine Funktionen der gemeinsamen Streckenuhr D.t (Zufall nur über einen festen Startwert je Strecke).
@@ -566,7 +567,7 @@ export function dynAi(c, dt) {
         let x = -du;
         for (let tau = 0; tau < 9; tau += 0.12) {
           const v = prof === 0 ? Math.min(vmax, c.s + c.st.acc * tau) : Math.max(c.s, 50);
-          x += v * 0.12; if (x > el.R) break; if (x < -el.R) continue;
+          x += travelStep(v, 0.12); if (x > el.R) break; if (x < -el.R) continue;
           if (el.danger(D.t + tau, x, L) || el.danger(D.t + tau, x, L - 5) || el.danger(D.t + tau, x, L + 5)) { bad = true; break; }
         }
       }

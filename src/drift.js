@@ -4,7 +4,7 @@ import { DRIFT as T } from './tuning.js';
    c.drift ist wie bisher die Driftzeit in Sekunden. Setzt ein anderer Code (Treffer, Rampe, Einfrieren)
    c.drift auf 0, erkennt stepDrift das als Abbruch ohne Boost. */
 export function initDrift(c) {
-  c.driftOn = false; c.driftDir = 1; c.driftAng = 0; c.driftLvl = 0; c.driftLock = 0; c.driftHop = 0; c.driftGrass = 0;
+  c.driftOn = false; c.driftDir = 1; c.driftAng = 0; c.driftLvl = 0; c.driftLock = 0; c.driftHop = 0; c.driftGrass = 0; c.dustT = null;
 }
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -16,7 +16,7 @@ function endDrift(c, release) {
 }
 export const abortDrift = c => (c.driftOn ? endDrift(c, false) : null);
 
-/* o: { brake, onGrass, air, ok }. Gibt { ev: 'start' | 'level' | 'boost' | 'abort', lvl, dur, boost } oder null zurück. */
+/* o: { brake, steerIntent?, onGrass, air, ok }. Gibt ein Drift-Ereignis oder null zurück. */
 export function stepDrift(c, dt, o) {
   c.driftLock = Math.max(0, c.driftLock - dt);
   c.driftHop = Math.max(0, c.driftHop - dt);
@@ -29,15 +29,28 @@ export function stepDrift(c, dt, o) {
       c.drift += dt;
       let lvl = 0; for (const t of T.lvlTimes) if (c.drift >= t) lvl++;
       if (lvl > c.driftLvl) { c.driftLvl = lvl; res = { ev: 'level', lvl, dur: c.drift, boost: 0 }; }
-      const rel = clamp(c.steer * c.driftDir, -1, 1), mag = Math.max(T.angMin, T.angBase + T.angSteer * rel);
-      c.driftAng += (c.driftDir * mag - c.driftAng) * (1 - Math.exp(-dt / T.angTau));
     }
-  } else if (o.brake && Math.abs(c.steer) >= T.steerStart && c.s >= T.minStart && !o.air && o.ok && !o.onGrass && c.driftLock <= 0) {
-    c.driftOn = true; c.driftDir = c.steer > 0 ? 1 : -1; c.drift = 1e-4; c.driftLvl = 0; c.driftHop = T.hopT; c.driftGrass = 0;
+  } else if (o.brake && Math.abs(o.steerIntent ?? c.steer) >= T.steerStart && c.s >= T.minStart && !o.air && o.ok && !o.onGrass && c.driftLock <= 0) {
+    c.driftOn = true; c.driftDir = (o.steerIntent ?? c.steer) > 0 ? 1 : -1; c.drift = 1e-4; c.driftLvl = 0; c.driftHop = T.hopT; c.driftGrass = 0;
     res = { ev: 'start', lvl: 0, dur: 0, boost: 0 };
   }
-  if (!c.driftOn) c.driftAng *= Math.exp(-dt / T.angOutTau);
   return res;
+}
+
+/* Gewünschte seitliche Fahrtrichtung; die sichtbare Schrägstellung wird aus der realen Bewegung gemessen. */
+export function driftSlipTarget(c) {
+  if (!c.driftOn) return 0;
+  const rel = clamp(c.steer * c.driftDir, -1, 1);
+  return c.driftDir * Math.max(T.angMin, T.angBase + T.angSteer * rel) * T.velShare;
+}
+
+export function updateDriftAngle(c, dt) {
+  if (!c.driftOn && Math.abs(c.driftAng) < 0.002) { c.driftAng = 0; return; }
+  const moving = Math.hypot(c.vx, c.vz) > 1;
+  const headingDiff = moving ? c.a - Math.atan2(c.vz, c.vx) : 0;
+  const target = clamp(Math.atan2(Math.sin(headingDiff), Math.cos(headingDiff)), -0.6, 0.6);
+  const tau = c.driftOn ? T.angTau : T.angOutTau;
+  c.driftAng += (target - c.driftAng) * (1 - Math.exp(-dt / tau));
 }
 
 /* Lenkfaktor im Drift: stetig von 1 (geradeaus) bis turnIn bzw. turnOut */
